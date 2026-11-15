@@ -6,7 +6,7 @@
     <title>BRAVE — tap to timbre</title>
     <meta
       name="description"
-      content="Low-latency BRAVE audio models and tap-driven domain adaptation: zero-shot, manual EQ/reverb, and CycleGAN transfer."
+      content="Low-latency BRAVE audio models and tap-driven domain adaptation: zero-shot, manual EQ/reverb, separate and joint CycleGAN."
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -34,7 +34,7 @@
           <h2>Approach</h2>
           <p class="section-intro">
             Start from a target-domain BRAVE model. Playing tap audio into it
-            directly is the status quo — and usually fails. We compare three
+            directly is the status quo — and usually fails. We compare four
             ways of adapting the same tap input toward a chosen timbre.
           </p>
 
@@ -75,6 +75,19 @@
                 tap → Enc<sub>X</sub> → W<sub>xy</sub> → Dec<sub>Y</sub>
               </p>
             </article>
+
+            <article class="phase" data-phase="4">
+              <h3>4 · Joint CycleGAN</h3>
+              <p>
+                Train one BRAVE on tap and the target together so they share a
+                latent space, then learn a within-space warp. Same transfer idea
+                as separate CycleGAN, but the geometry is simpler.
+              </p>
+              <p class="path">
+                tap → Enc → W<sub>xy</sub> → Dec
+                <span class="path-note">(shared backbone)</span>
+              </p>
+            </article>
           </div>
         </div>
       </section>
@@ -83,9 +96,10 @@
         <div class="wrap">
           <h2>Examples</h2>
           <p class="section-intro">
-            Same tap clip on every row. Listen to the raw input, then the three
-            transforms side by side. Pick a target domain and an input take
-            (SM57, shotgun, or contact mic).
+            Same tap clip on every row. Spectrograms load immediately so you can
+            compare phases visually before listening; click a spectrogram to
+            seek. Pick a target domain and an input take (SM57, shotgun, or
+            contact mic).
           </p>
 
           <div class="controls">
@@ -124,8 +138,9 @@
           <div id="players" class="players" aria-live="polite"></div>
           <p id="demo-status" class="hint"></p>
           <p class="hint">
-            Playing one clip pauses the others. Peak-normalized MP3s for fair
-            A/B listening — not a claim about training loudness.
+            Playing one clip pauses the others. Prebaked log-power spectrograms
+            (low frequency at the bottom). Peak-normalized MP3s for fair A/B
+            listening — not a claim about training loudness.
           </p>
         </div>
       </section>
@@ -141,6 +156,6 @@
       </div>
     </footer>
 
-    <script src="assets/js/player.js" defer></script>
+    <script src="assets/js/player.js?v=4" defer></script>
   </body>
 </html>

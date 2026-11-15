@@ -310,6 +310,19 @@ Do **not** peak-normalize this path. Each probe writes `probe_in.wav`, `transfer
 
 Gated stems are a **test intervention**, not a production gate. `gated_sidechain` scales decode by a smoothed input RMS envelope (`rms / (rms + knee)` at −40 dBFS) instead of hard mute.
 
+### Phase1 vs phase3 latent ringing (babbling brook)
+
+To ask **where/why** reconstruction rings — zero-shot `Enc_Y(tap)` vs CycleGAN `W_xy(Enc_X(tap))` vs in-domain `Enc_Y(y)` — use the latent diagnostic (no peak-norm). Models are gain/room-sensitive; the script keeps **per-room** stats, dumps sidechain off/on WAVs, runs a light gain (−12 dB) / low-cut (−6 dB on ~80/191 Hz) confirmation, and optional top-K channel ablations:
+
+```bash
+export PYTHONPATH="${PWD}/RAVE:${PWD}/latent_exploration:${PWD}/scripts:${PYTHONPATH}"
+python scripts/diagnose_ringing_latents.py \
+  --output-dir /data/hai-res/p1long/BRAVE-data/ringing_latent_diag/babbling_brook \
+  --gpu
+```
+
+Defaults point at the brook pilot backbones / `tap_babbling_brook_wf_cyc_mlp2_48072c314a` and taps `sm57-0`, `Shotgun-heavy_3`, `Contact_Mic_L-moanin`. Writes per-room `channel_stats.csv`, `channel_bars.png`, condition WAVs, `summary.json`, and `findings.md`.
+
 ## Export for Max / nn~
 
 X→Y timbre transfer only (`Enc_X → W_xy → Dec_Y`, or shared Enc/Dec when joint). Uses `cyclegan_latent.ckpt`, **not** Lightning `last.ckpt`.

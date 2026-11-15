@@ -51,7 +51,7 @@ Cross-space warps, random init, cycle + GAN. This is what the project-page
 “CycleGAN” demos use (`tap_fx_sc_*` / separate geometry).
 
 **Loudness sidechain:** page demos write both raw and `*_sc` stems for phases
-1–3 (`CausalLoudnessSidechain`: tap envelope ducks Y). The site toggle
+1–4 (`CausalLoudnessSidechain`: tap envelope ducks Y). The site toggle
 defaults on (BraveRT / nn~ default).
 
 **Write-up TODO — math to expand:**
@@ -74,8 +74,10 @@ codec (identity residual init; identity loss is meaningful):
 | X → Y | \(\mathrm{Enc}(x) \to W_{xy} \to \mathrm{Dec}\) |
 | Y → X | \(\mathrm{Enc}(y) \to W_{yx} \to \mathrm{Dec}\) |
 
-Not on the public page yet — generate demos once joint water (or chosen Y)
-CycleGAN runs are ready.
+On the public page as **phase 4 · Joint CycleGAN**, from
+`joint_tap_<domain>/runs/joint_tap_<domain>_cyc_9f0eb34b0a/cyclegan_latent.ckpt`
+(shared uncond backbone `…_uncond_42be05bb98`). Generator:
+[`scripts/presentation_joint_phase_demos.py`](../scripts/presentation_joint_phase_demos.py).
 
 Pointers: [`configs/brave_cyclegan_joint.gin`](../configs/brave_cyclegan_joint.gin),
 [`scratchpaper/joint_embedding_cyclegan.md`](../scratchpaper/joint_embedding_cyclegan.md),
@@ -116,12 +118,23 @@ python scripts/presentation_phase_demos.py \
   --gpu --segment-sec 3 --max-sec 12 --skip-pca --sidechain \
   --out-dir "$BRAVE_STORAGE/presentation_demos_v2"
 
+python scripts/presentation_joint_phase_demos.py \
+  --domains babbling_brook fire_crackling birds_chirping rain_sounds \
+            asmr mouth_sounds vctk tabla \
+  --tap-names sm57-0 moanin Shotgun-heavy_3 \
+  --gpu --segment-sec 3 --max-sec 12 --sidechain \
+  --out-dir "$BRAVE_STORAGE/presentation_demos_joint"
+
 python scripts/package_project_page_audio.py \
   --src "$BRAVE_STORAGE/presentation_demos_v2" \
+  --joint-src "$BRAVE_STORAGE/presentation_demos_joint" \
   --out docs/assets/audio \
   --domains babbling_brook fire_crackling birds_chirping rain_sounds \
             asmr mouth_sounds vctk tabla \
   --clips sm57-0 Shotgun-heavy_3 Contact_Mic_L-moanin
+
+# Or overlay phase4 only onto existing docs/assets/audio:
+#   ... --joint-only --joint-src "$BRAVE_STORAGE/presentation_demos_joint"
 ```
 
 

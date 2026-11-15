@@ -2,6 +2,9 @@
 
 How we move from “play OOD audio into a BRAVE trained on domain Y” toward controllable tap → target timbre transfer.
 
+Collaborator explainer (BRAVE → Fader → CycleGAN → conditional CycleGAN + examples): [`methods_walkthrough.md`](methods_walkthrough.md).  
+Simplest Case A-only slice (separate, shared continuous attrs): [`methods_walkthrough_simple.md`](methods_walkthrough_simple.md).
+
 Per-domain Foundation Y / CycleGAN checklist: [`foundation_training_status.md`](foundation_training_status.md).
 
 ```mermaid
@@ -72,6 +75,7 @@ Full conditional matrix (foundation × CycleGAN geometry):
 
 CycleGAN math is the same in both rows (A/B/C, bookkept return \(c\), \(L_\mathrm{inv}\), audio AC-GAN). Joint only adds `shared_backbone`, identity warp init, and native-vs-schema \(c\) bookkeeping. Empty attribute lists recover unconditional CycleGAN.
 
+- Explainer: [`methods_walkthrough.md`](methods_walkthrough.md)
 - Method: [`cyclegan/conditional.md`](cyclegan/conditional.md) (§10 matrix + joint foundation)
 - Design checklist: [`cyclegan/conditional_cyclegan_plan.md`](cyclegan/conditional_cyclegan_plan.md)
 - Joint Fader train: [`configs/brave_fader_joint_tap_water.gin`](../configs/brave_fader_joint_tap_water.gin), [`scripts/submit_joint_fader_train.sh`](../scripts/submit_joint_fader_train.sh)

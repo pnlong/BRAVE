@@ -1,7 +1,8 @@
 {
-  "version": 2,
+  "version": 4,
   "sidechain_default": true,
   "sidechain_available": true,
+  "spectrograms": true,
   "tracks": [
     {
       "id": "tap",
@@ -20,7 +21,12 @@
     },
     {
       "id": "phase3",
-      "label": "CycleGAN",
+      "label": "Separate CycleGAN",
+      "sidechain": true
+    },
+    {
+      "id": "phase4",
+      "label": "Joint CycleGAN",
       "sidechain": true
     }
   ],
@@ -39,9 +45,22 @@
             "phase3": "babbling_brook/Shotgun-heavy_3/phase3.mp3",
             "phase1_sc": "babbling_brook/Shotgun-heavy_3/phase1_sc.mp3",
             "phase2_sc": "babbling_brook/Shotgun-heavy_3/phase2_sc.mp3",
-            "phase3_sc": "babbling_brook/Shotgun-heavy_3/phase3_sc.mp3"
+            "phase3_sc": "babbling_brook/Shotgun-heavy_3/phase3_sc.mp3",
+            "phase4": "babbling_brook/Shotgun-heavy_3/phase4.mp3",
+            "phase4_sc": "babbling_brook/Shotgun-heavy_3/phase4_sc.mp3"
           },
-          "has_sidechain": true
+          "has_sidechain": true,
+          "specs": {
+            "tap": "babbling_brook/Shotgun-heavy_3/tap.jpg",
+            "phase1": "babbling_brook/Shotgun-heavy_3/phase1.jpg",
+            "phase2": "babbling_brook/Shotgun-heavy_3/phase2.jpg",
+            "phase3": "babbling_brook/Shotgun-heavy_3/phase3.jpg",
+            "phase1_sc": "babbling_brook/Shotgun-heavy_3/phase1_sc.jpg",
+            "phase2_sc": "babbling_brook/Shotgun-heavy_3/phase2_sc.jpg",
+            "phase3_sc": "babbling_brook/Shotgun-heavy_3/phase3_sc.jpg",
+            "phase4": "babbling_brook/Shotgun-heavy_3/phase4.jpg",
+            "phase4_sc": "babbling_brook/Shotgun-heavy_3/phase4_sc.jpg"
+          }
         },
         {
           "id": "sm57-0",
@@ -53,9 +72,22 @@
             "phase3": "babbling_brook/sm57-0/phase3.mp3",
             "phase1_sc": "babbling_brook/sm57-0/phase1_sc.mp3",
             "phase2_sc": "babbling_brook/sm57-0/phase2_sc.mp3",
-            "phase3_sc": "babbling_brook/sm57-0/phase3_sc.mp3"
+            "phase3_sc": "babbling_brook/sm57-0/phase3_sc.mp3",
+            "phase4": "babbling_brook/sm57-0/phase4.mp3",
+            "phase4_sc": "babbling_brook/sm57-0/phase4_sc.mp3"
           },
-          "has_sidechain": true
+          "has_sidechain": true,
+          "specs": {
+            "tap": "babbling_brook/sm57-0/tap.jpg",
+            "phase1": "babbling_brook/sm57-0/phase1.jpg",
+            "phase2": "babbling_brook/sm57-0/phase2.jpg",
+            "phase3": "babbling_brook/sm57-0/phase3.jpg",
+            "phase1_sc": "babbling_brook/sm57-0/phase1_sc.jpg",
+            "phase2_sc": "babbling_brook/sm57-0/phase2_sc.jpg",
+            "phase3_sc": "babbling_brook/sm57-0/phase3_sc.jpg",
+            "phase4": "babbling_brook/sm57-0/phase4.jpg",
+            "phase4_sc": "babbling_brook/sm57-0/phase4_sc.jpg"
+          }
         },
         {
           "id": "Contact_Mic_L-moanin",
@@ -67,9 +99,22 @@
             "phase3": "babbling_brook/Contact_Mic_L-moanin/phase3.mp3",
             "phase1_sc": "babbling_brook/Contact_Mic_L-moanin/phase1_sc.mp3",
             "phase2_sc": "babbling_brook/Contact_Mic_L-moanin/phase2_sc.mp3",
-            "phase3_sc": "babbling_brook/Contact_Mic_L-moanin/phase3_sc.mp3"
+            "phase3_sc": "babbling_brook/Contact_Mic_L-moanin/phase3_sc.mp3",
+            "phase4": "babbling_brook/Contact_Mic_L-moanin/phase4.mp3",
+            "phase4_sc": "babbling_brook/Contact_Mic_L-moanin/phase4_sc.mp3"
           },
-          "has_sidechain": true
+          "has_sidechain": true,
+          "specs": {
+            "tap": "babbling_brook/Contact_Mic_L-moanin/tap.jpg",
+            "phase1": "babbling_brook/Contact_Mic_L-moanin/phase1.jpg",
+            "phase2": "babbling_brook/Contact_Mic_L-moanin/phase2.jpg",
+            "phase3": "babbling_brook/Contact_Mic_L-moanin/phase3.jpg",
+            "phase1_sc": "babbling_brook/Contact_Mic_L-moanin/phase1_sc.jpg",
+            "phase2_sc": "babbling_brook/Contact_Mic_L-moanin/phase2_sc.jpg",
+            "phase3_sc": "babbling_brook/Contact_Mic_L-moanin/phase3_sc.jpg",
+            "phase4": "babbling_brook/Contact_Mic_L-moanin/phase4.jpg",
+            "phase4_sc": "babbling_brook/Contact_Mic_L-moanin/phase4_sc.jpg"
+          }
         }
       ]
     },
@@ -87,9 +132,22 @@
             "phase3": "fire_crackling/Shotgun-heavy_3/phase3.mp3",
             "phase1_sc": "fire_crackling/Shotgun-heavy_3/phase1_sc.mp3",
             "phase2_sc": "fire_crackling/Shotgun-heavy_3/phase2_sc.mp3",
-            "phase3_sc": "fire_crackling/Shotgun-heavy_3/phase3_sc.mp3"
+            "phase3_sc": "fire_crackling/Shotgun-heavy_3/phase3_sc.mp3",
+            "phase4": "fire_crackling/Shotgun-heavy_3/phase4.mp3",
+            "phase4_sc": "fire_crackling/Shotgun-heavy_3/phase4_sc.mp3"
           },
-          "has_sidechain": true
+          "has_sidechain": true,
+          "specs": {
+            "tap": "fire_crackling/Shotgun-heavy_3/tap.jpg",
+            "phase1": "fire_crackling/Shotgun-heavy_3/phase1.jpg",
+            "phase2": "fire_crackling/Shotgun-heavy_3/phase2.jpg",
+            "phase3": "fire_crackling/Shotgun-heavy_3/phase3.jpg",
+            "phase1_sc": "fire_crackling/Shotgun-heavy_3/phase1_sc.jpg",
+            "phase2_sc": "fire_crackling/Shotgun-heavy_3/phase2_sc.jpg",
+            "phase3_sc": "fire_crackling/Shotgun-heavy_3/phase3_sc.jpg",
+            "phase4": "fire_crackling/Shotgun-heavy_3/phase4.jpg",
+            "phase4_sc": "fire_crackling/Shotgun-heavy_3/phase4_sc.jpg"
+          }
         },
         {
           "id": "sm57-0",
@@ -101,9 +159,22 @@
             "phase3": "fire_crackling/sm57-0/phase3.mp3",
             "phase1_sc": "fire_crackling/sm57-0/phase1_sc.mp3",
             "phase2_sc": "fire_crackling/sm57-0/phase2_sc.mp3",
-            "phase3_sc": "fire_crackling/sm57-0/phase3_sc.mp3"
+            "phase3_sc": "fire_crackling/sm57-0/phase3_sc.mp3",
+            "phase4": "fire_crackling/sm57-0/phase4.mp3",
+            "phase4_sc": "fire_crackling/sm57-0/phase4_sc.mp3"
           },
-          "has_sidechain": true
+          "has_sidechain": true,
+          "specs": {
+            "tap": "fire_crackling/sm57-0/tap.jpg",
+            "phase1": "fire_crackling/sm57-0/phase1.jpg",
+            "phase2": "fire_crackling/sm57-0/phase2.jpg",
+            "phase3": "fire_crackling/sm57-0/phase3.jpg",
+            "phase1_sc": "fire_crackling/sm57-0/phase1_sc.jpg",
+            "phase2_sc": "fire_crackling/sm57-0/phase2_sc.jpg",
+            "phase3_sc": "fire_crackling/sm57-0/phase3_sc.jpg",
+            "phase4": "fire_crackling/sm57-0/phase4.jpg",
+            "phase4_sc": "fire_crackling/sm57-0/phase4_sc.jpg"
+          }
         },
         {
           "id": "Contact_Mic_L-moanin",
@@ -115,9 +186,22 @@
             "phase3": "fire_crackling/Contact_Mic_L-moanin/phase3.mp3",
             "phase1_sc": "fire_crackling/Contact_Mic_L-moanin/phase1_sc.mp3",
             "phase2_sc": "fire_crackling/Contact_Mic_L-moanin/phase2_sc.mp3",
-            "phase3_sc": "fire_crackling/Contact_Mic_L-moanin/phase3_sc.mp3"
+            "phase3_sc": "fire_crackling/Contact_Mic_L-moanin/phase3_sc.mp3",
+            "phase4": "fire_crackling/Contact_Mic_L-moanin/phase4.mp3",
+            "phase4_sc": "fire_crackling/Contact_Mic_L-moanin/phase4_sc.mp3"
           },
-          "has_sidechain": true
+          "has_sidechain": true,
+          "specs": {
+            "tap": "fire_crackling/Contact_Mic_L-moanin/tap.jpg",
+            "phase1": "fire_crackling/Contact_Mic_L-moanin/phase1.jpg",
+            "phase2": "fire_crackling/Contact_Mic_L-moanin/phase2.jpg",
+            "phase3": "fire_crackling/Contact_Mic_L-moanin/phase3.jpg",
+            "phase1_sc": "fire_crackling/Contact_Mic_L-moanin/phase1_sc.jpg",
+            "phase2_sc": "fire_crackling/Contact_Mic_L-moanin/phase2_sc.jpg",
+            "phase3_sc": "fire_crackling/Contact_Mic_L-moanin/phase3_sc.jpg",
+            "phase4": "fire_crackling/Contact_Mic_L-moanin/phase4.jpg",
+            "phase4_sc": "fire_crackling/Contact_Mic_L-moanin/phase4_sc.jpg"
+          }
         }
       ]
     },
@@ -135,9 +219,22 @@
             "phase3": "birds_chirping/Shotgun-heavy_3/phase3.mp3",
             "phase1_sc": "birds_chirping/Shotgun-heavy_3/phase1_sc.mp3",
             "phase2_sc": "birds_chirping/Shotgun-heavy_3/phase2_sc.mp3",
-            "phase3_sc": "birds_chirping/Shotgun-heavy_3/phase3_sc.mp3"
+            "phase3_sc": "birds_chirping/Shotgun-heavy_3/phase3_sc.mp3",
+            "phase4": "birds_chirping/Shotgun-heavy_3/phase4.mp3",
+            "phase4_sc": "birds_chirping/Shotgun-heavy_3/phase4_sc.mp3"
           },
-          "has_sidechain": true
+          "has_sidechain": true,
+          "specs": {
+            "tap": "birds_chirping/Shotgun-heavy_3/tap.jpg",
+            "phase1": "birds_chirping/Shotgun-heavy_3/phase1.jpg",
+            "phase2": "birds_chirping/Shotgun-heavy_3/phase2.jpg",
+            "phase3": "birds_chirping/Shotgun-heavy_3/phase3.jpg",
+            "phase1_sc": "birds_chirping/Shotgun-heavy_3/phase1_sc.jpg",
+            "phase2_sc": "birds_chirping/Shotgun-heavy_3/phase2_sc.jpg",
+            "phase3_sc": "birds_chirping/Shotgun-heavy_3/phase3_sc.jpg",
+            "phase4": "birds_chirping/Shotgun-heavy_3/phase4.jpg",
+            "phase4_sc": "birds_chirping/Shotgun-heavy_3/phase4_sc.jpg"
+          }
         },
         {
           "id": "sm57-0",
@@ -149,9 +246,22 @@
             "phase3": "birds_chirping/sm57-0/phase3.mp3",
             "phase1_sc": "birds_chirping/sm57-0/phase1_sc.mp3",
             "phase2_sc": "birds_chirping/sm57-0/phase2_sc.mp3",
-            "phase3_sc": "birds_chirping/sm57-0/phase3_sc.mp3"
+            "phase3_sc": "birds_chirping/sm57-0/phase3_sc.mp3",
+            "phase4": "birds_chirping/sm57-0/phase4.mp3",
+            "phase4_sc": "birds_chirping/sm57-0/phase4_sc.mp3"
           },
-          "has_sidechain": true
+          "has_sidechain": true,
+          "specs": {
+            "tap": "birds_chirping/sm57-0/tap.jpg",
+            "phase1": "birds_chirping/sm57-0/phase1.jpg",
+            "phase2": "birds_chirping/sm57-0/phase2.jpg",
+            "phase3": "birds_chirping/sm57-0/phase3.jpg",
+            "phase1_sc": "birds_chirping/sm57-0/phase1_sc.jpg",
+            "phase2_sc": "birds_chirping/sm57-0/phase2_sc.jpg",
+            "phase3_sc": "birds_chirping/sm57-0/phase3_sc.jpg",
+            "phase4": "birds_chirping/sm57-0/phase4.jpg",
+            "phase4_sc": "birds_chirping/sm57-0/phase4_sc.jpg"
+          }
         },
         {
           "id": "Contact_Mic_L-moanin",
@@ -163,9 +273,22 @@
             "phase3": "birds_chirping/Contact_Mic_L-moanin/phase3.mp3",
             "phase1_sc": "birds_chirping/Contact_Mic_L-moanin/phase1_sc.mp3",
             "phase2_sc": "birds_chirping/Contact_Mic_L-moanin/phase2_sc.mp3",
-            "phase3_sc": "birds_chirping/Contact_Mic_L-moanin/phase3_sc.mp3"
+            "phase3_sc": "birds_chirping/Contact_Mic_L-moanin/phase3_sc.mp3",
+            "phase4": "birds_chirping/Contact_Mic_L-moanin/phase4.mp3",
+            "phase4_sc": "birds_chirping/Contact_Mic_L-moanin/phase4_sc.mp3"
           },
-          "has_sidechain": true
+          "has_sidechain": true,
+          "specs": {
+            "tap": "birds_chirping/Contact_Mic_L-moanin/tap.jpg",
+            "phase1": "birds_chirping/Contact_Mic_L-moanin/phase1.jpg",
+            "phase2": "birds_chirping/Contact_Mic_L-moanin/phase2.jpg",
+            "phase3": "birds_chirping/Contact_Mic_L-moanin/phase3.jpg",
+            "phase1_sc": "birds_chirping/Contact_Mic_L-moanin/phase1_sc.jpg",
+            "phase2_sc": "birds_chirping/Contact_Mic_L-moanin/phase2_sc.jpg",
+            "phase3_sc": "birds_chirping/Contact_Mic_L-moanin/phase3_sc.jpg",
+            "phase4": "birds_chirping/Contact_Mic_L-moanin/phase4.jpg",
+            "phase4_sc": "birds_chirping/Contact_Mic_L-moanin/phase4_sc.jpg"
+          }
         }
       ]
     },
@@ -183,9 +306,22 @@
             "phase3": "rain_sounds/Shotgun-heavy_3/phase3.mp3",
             "phase1_sc": "rain_sounds/Shotgun-heavy_3/phase1_sc.mp3",
             "phase2_sc": "rain_sounds/Shotgun-heavy_3/phase2_sc.mp3",
-            "phase3_sc": "rain_sounds/Shotgun-heavy_3/phase3_sc.mp3"
+            "phase3_sc": "rain_sounds/Shotgun-heavy_3/phase3_sc.mp3",
+            "phase4": "rain_sounds/Shotgun-heavy_3/phase4.mp3",
+            "phase4_sc": "rain_sounds/Shotgun-heavy_3/phase4_sc.mp3"
           },
-          "has_sidechain": true
+          "has_sidechain": true,
+          "specs": {
+            "tap": "rain_sounds/Shotgun-heavy_3/tap.jpg",
+            "phase1": "rain_sounds/Shotgun-heavy_3/phase1.jpg",
+            "phase2": "rain_sounds/Shotgun-heavy_3/phase2.jpg",
+            "phase3": "rain_sounds/Shotgun-heavy_3/phase3.jpg",
+            "phase1_sc": "rain_sounds/Shotgun-heavy_3/phase1_sc.jpg",
+            "phase2_sc": "rain_sounds/Shotgun-heavy_3/phase2_sc.jpg",
+            "phase3_sc": "rain_sounds/Shotgun-heavy_3/phase3_sc.jpg",
+            "phase4": "rain_sounds/Shotgun-heavy_3/phase4.jpg",
+            "phase4_sc": "rain_sounds/Shotgun-heavy_3/phase4_sc.jpg"
+          }
         },
         {
           "id": "sm57-0",
@@ -197,9 +333,22 @@
             "phase3": "rain_sounds/sm57-0/phase3.mp3",
             "phase1_sc": "rain_sounds/sm57-0/phase1_sc.mp3",
             "phase2_sc": "rain_sounds/sm57-0/phase2_sc.mp3",
-            "phase3_sc": "rain_sounds/sm57-0/phase3_sc.mp3"
+            "phase3_sc": "rain_sounds/sm57-0/phase3_sc.mp3",
+            "phase4": "rain_sounds/sm57-0/phase4.mp3",
+            "phase4_sc": "rain_sounds/sm57-0/phase4_sc.mp3"
           },
-          "has_sidechain": true
+          "has_sidechain": true,
+          "specs": {
+            "tap": "rain_sounds/sm57-0/tap.jpg",
+            "phase1": "rain_sounds/sm57-0/phase1.jpg",
+            "phase2": "rain_sounds/sm57-0/phase2.jpg",
+            "phase3": "rain_sounds/sm57-0/phase3.jpg",
+            "phase1_sc": "rain_sounds/sm57-0/phase1_sc.jpg",
+            "phase2_sc": "rain_sounds/sm57-0/phase2_sc.jpg",
+            "phase3_sc": "rain_sounds/sm57-0/phase3_sc.jpg",
+            "phase4": "rain_sounds/sm57-0/phase4.jpg",
+            "phase4_sc": "rain_sounds/sm57-0/phase4_sc.jpg"
+          }
         },
         {
           "id": "Contact_Mic_L-moanin",
@@ -211,9 +360,22 @@
             "phase3": "rain_sounds/Contact_Mic_L-moanin/phase3.mp3",
             "phase1_sc": "rain_sounds/Contact_Mic_L-moanin/phase1_sc.mp3",
             "phase2_sc": "rain_sounds/Contact_Mic_L-moanin/phase2_sc.mp3",
-            "phase3_sc": "rain_sounds/Contact_Mic_L-moanin/phase3_sc.mp3"
+            "phase3_sc": "rain_sounds/Contact_Mic_L-moanin/phase3_sc.mp3",
+            "phase4": "rain_sounds/Contact_Mic_L-moanin/phase4.mp3",
+            "phase4_sc": "rain_sounds/Contact_Mic_L-moanin/phase4_sc.mp3"
           },
-          "has_sidechain": true
+          "has_sidechain": true,
+          "specs": {
+            "tap": "rain_sounds/Contact_Mic_L-moanin/tap.jpg",
+            "phase1": "rain_sounds/Contact_Mic_L-moanin/phase1.jpg",
+            "phase2": "rain_sounds/Contact_Mic_L-moanin/phase2.jpg",
+            "phase3": "rain_sounds/Contact_Mic_L-moanin/phase3.jpg",
+            "phase1_sc": "rain_sounds/Contact_Mic_L-moanin/phase1_sc.jpg",
+            "phase2_sc": "rain_sounds/Contact_Mic_L-moanin/phase2_sc.jpg",
+            "phase3_sc": "rain_sounds/Contact_Mic_L-moanin/phase3_sc.jpg",
+            "phase4": "rain_sounds/Contact_Mic_L-moanin/phase4.jpg",
+            "phase4_sc": "rain_sounds/Contact_Mic_L-moanin/phase4_sc.jpg"
+          }
         }
       ]
     },
@@ -231,9 +393,22 @@
             "phase3": "asmr/Shotgun-heavy_3/phase3.mp3",
             "phase1_sc": "asmr/Shotgun-heavy_3/phase1_sc.mp3",
             "phase2_sc": "asmr/Shotgun-heavy_3/phase2_sc.mp3",
-            "phase3_sc": "asmr/Shotgun-heavy_3/phase3_sc.mp3"
+            "phase3_sc": "asmr/Shotgun-heavy_3/phase3_sc.mp3",
+            "phase4": "asmr/Shotgun-heavy_3/phase4.mp3",
+            "phase4_sc": "asmr/Shotgun-heavy_3/phase4_sc.mp3"
           },
-          "has_sidechain": true
+          "has_sidechain": true,
+          "specs": {
+            "tap": "asmr/Shotgun-heavy_3/tap.jpg",
+            "phase1": "asmr/Shotgun-heavy_3/phase1.jpg",
+            "phase2": "asmr/Shotgun-heavy_3/phase2.jpg",
+            "phase3": "asmr/Shotgun-heavy_3/phase3.jpg",
+            "phase1_sc": "asmr/Shotgun-heavy_3/phase1_sc.jpg",
+            "phase2_sc": "asmr/Shotgun-heavy_3/phase2_sc.jpg",
+            "phase3_sc": "asmr/Shotgun-heavy_3/phase3_sc.jpg",
+            "phase4": "asmr/Shotgun-heavy_3/phase4.jpg",
+            "phase4_sc": "asmr/Shotgun-heavy_3/phase4_sc.jpg"
+          }
         },
         {
           "id": "sm57-0",
@@ -245,9 +420,22 @@
             "phase3": "asmr/sm57-0/phase3.mp3",
             "phase1_sc": "asmr/sm57-0/phase1_sc.mp3",
             "phase2_sc": "asmr/sm57-0/phase2_sc.mp3",
-            "phase3_sc": "asmr/sm57-0/phase3_sc.mp3"
+            "phase3_sc": "asmr/sm57-0/phase3_sc.mp3",
+            "phase4": "asmr/sm57-0/phase4.mp3",
+            "phase4_sc": "asmr/sm57-0/phase4_sc.mp3"
           },
-          "has_sidechain": true
+          "has_sidechain": true,
+          "specs": {
+            "tap": "asmr/sm57-0/tap.jpg",
+            "phase1": "asmr/sm57-0/phase1.jpg",
+            "phase2": "asmr/sm57-0/phase2.jpg",
+            "phase3": "asmr/sm57-0/phase3.jpg",
+            "phase1_sc": "asmr/sm57-0/phase1_sc.jpg",
+            "phase2_sc": "asmr/sm57-0/phase2_sc.jpg",
+            "phase3_sc": "asmr/sm57-0/phase3_sc.jpg",
+            "phase4": "asmr/sm57-0/phase4.jpg",
+            "phase4_sc": "asmr/sm57-0/phase4_sc.jpg"
+          }
         },
         {
           "id": "Contact_Mic_L-moanin",
@@ -259,9 +447,22 @@
             "phase3": "asmr/Contact_Mic_L-moanin/phase3.mp3",
             "phase1_sc": "asmr/Contact_Mic_L-moanin/phase1_sc.mp3",
             "phase2_sc": "asmr/Contact_Mic_L-moanin/phase2_sc.mp3",
-            "phase3_sc": "asmr/Contact_Mic_L-moanin/phase3_sc.mp3"
+            "phase3_sc": "asmr/Contact_Mic_L-moanin/phase3_sc.mp3",
+            "phase4": "asmr/Contact_Mic_L-moanin/phase4.mp3",
+            "phase4_sc": "asmr/Contact_Mic_L-moanin/phase4_sc.mp3"
           },
-          "has_sidechain": true
+          "has_sidechain": true,
+          "specs": {
+            "tap": "asmr/Contact_Mic_L-moanin/tap.jpg",
+            "phase1": "asmr/Contact_Mic_L-moanin/phase1.jpg",
+            "phase2": "asmr/Contact_Mic_L-moanin/phase2.jpg",
+            "phase3": "asmr/Contact_Mic_L-moanin/phase3.jpg",
+            "phase1_sc": "asmr/Contact_Mic_L-moanin/phase1_sc.jpg",
+            "phase2_sc": "asmr/Contact_Mic_L-moanin/phase2_sc.jpg",
+            "phase3_sc": "asmr/Contact_Mic_L-moanin/phase3_sc.jpg",
+            "phase4": "asmr/Contact_Mic_L-moanin/phase4.jpg",
+            "phase4_sc": "asmr/Contact_Mic_L-moanin/phase4_sc.jpg"
+          }
         }
       ]
     },
@@ -279,9 +480,22 @@
             "phase3": "mouth_sounds/Shotgun-heavy_3/phase3.mp3",
             "phase1_sc": "mouth_sounds/Shotgun-heavy_3/phase1_sc.mp3",
             "phase2_sc": "mouth_sounds/Shotgun-heavy_3/phase2_sc.mp3",
-            "phase3_sc": "mouth_sounds/Shotgun-heavy_3/phase3_sc.mp3"
+            "phase3_sc": "mouth_sounds/Shotgun-heavy_3/phase3_sc.mp3",
+            "phase4": "mouth_sounds/Shotgun-heavy_3/phase4.mp3",
+            "phase4_sc": "mouth_sounds/Shotgun-heavy_3/phase4_sc.mp3"
           },
-          "has_sidechain": true
+          "has_sidechain": true,
+          "specs": {
+            "tap": "mouth_sounds/Shotgun-heavy_3/tap.jpg",
+            "phase1": "mouth_sounds/Shotgun-heavy_3/phase1.jpg",
+            "phase2": "mouth_sounds/Shotgun-heavy_3/phase2.jpg",
+            "phase3": "mouth_sounds/Shotgun-heavy_3/phase3.jpg",
+            "phase1_sc": "mouth_sounds/Shotgun-heavy_3/phase1_sc.jpg",
+            "phase2_sc": "mouth_sounds/Shotgun-heavy_3/phase2_sc.jpg",
+            "phase3_sc": "mouth_sounds/Shotgun-heavy_3/phase3_sc.jpg",
+            "phase4": "mouth_sounds/Shotgun-heavy_3/phase4.jpg",
+            "phase4_sc": "mouth_sounds/Shotgun-heavy_3/phase4_sc.jpg"
+          }
         },
         {
           "id": "sm57-0",
@@ -293,9 +507,22 @@
             "phase3": "mouth_sounds/sm57-0/phase3.mp3",
             "phase1_sc": "mouth_sounds/sm57-0/phase1_sc.mp3",
             "phase2_sc": "mouth_sounds/sm57-0/phase2_sc.mp3",
-            "phase3_sc": "mouth_sounds/sm57-0/phase3_sc.mp3"
+            "phase3_sc": "mouth_sounds/sm57-0/phase3_sc.mp3",
+            "phase4": "mouth_sounds/sm57-0/phase4.mp3",
+            "phase4_sc": "mouth_sounds/sm57-0/phase4_sc.mp3"
           },
-          "has_sidechain": true
+          "has_sidechain": true,
+          "specs": {
+            "tap": "mouth_sounds/sm57-0/tap.jpg",
+            "phase1": "mouth_sounds/sm57-0/phase1.jpg",
+            "phase2": "mouth_sounds/sm57-0/phase2.jpg",
+            "phase3": "mouth_sounds/sm57-0/phase3.jpg",
+            "phase1_sc": "mouth_sounds/sm57-0/phase1_sc.jpg",
+            "phase2_sc": "mouth_sounds/sm57-0/phase2_sc.jpg",
+            "phase3_sc": "mouth_sounds/sm57-0/phase3_sc.jpg",
+            "phase4": "mouth_sounds/sm57-0/phase4.jpg",
+            "phase4_sc": "mouth_sounds/sm57-0/phase4_sc.jpg"
+          }
         },
         {
           "id": "Contact_Mic_L-moanin",
@@ -307,9 +534,22 @@
             "phase3": "mouth_sounds/Contact_Mic_L-moanin/phase3.mp3",
             "phase1_sc": "mouth_sounds/Contact_Mic_L-moanin/phase1_sc.mp3",
             "phase2_sc": "mouth_sounds/Contact_Mic_L-moanin/phase2_sc.mp3",
-            "phase3_sc": "mouth_sounds/Contact_Mic_L-moanin/phase3_sc.mp3"
+            "phase3_sc": "mouth_sounds/Contact_Mic_L-moanin/phase3_sc.mp3",
+            "phase4": "mouth_sounds/Contact_Mic_L-moanin/phase4.mp3",
+            "phase4_sc": "mouth_sounds/Contact_Mic_L-moanin/phase4_sc.mp3"
           },
-          "has_sidechain": true
+          "has_sidechain": true,
+          "specs": {
+            "tap": "mouth_sounds/Contact_Mic_L-moanin/tap.jpg",
+            "phase1": "mouth_sounds/Contact_Mic_L-moanin/phase1.jpg",
+            "phase2": "mouth_sounds/Contact_Mic_L-moanin/phase2.jpg",
+            "phase3": "mouth_sounds/Contact_Mic_L-moanin/phase3.jpg",
+            "phase1_sc": "mouth_sounds/Contact_Mic_L-moanin/phase1_sc.jpg",
+            "phase2_sc": "mouth_sounds/Contact_Mic_L-moanin/phase2_sc.jpg",
+            "phase3_sc": "mouth_sounds/Contact_Mic_L-moanin/phase3_sc.jpg",
+            "phase4": "mouth_sounds/Contact_Mic_L-moanin/phase4.jpg",
+            "phase4_sc": "mouth_sounds/Contact_Mic_L-moanin/phase4_sc.jpg"
+          }
         }
       ]
     },
@@ -327,9 +567,22 @@
             "phase3": "vctk/Shotgun-heavy_3/phase3.mp3",
             "phase1_sc": "vctk/Shotgun-heavy_3/phase1_sc.mp3",
             "phase2_sc": "vctk/Shotgun-heavy_3/phase2_sc.mp3",
-            "phase3_sc": "vctk/Shotgun-heavy_3/phase3_sc.mp3"
+            "phase3_sc": "vctk/Shotgun-heavy_3/phase3_sc.mp3",
+            "phase4": "vctk/Shotgun-heavy_3/phase4.mp3",
+            "phase4_sc": "vctk/Shotgun-heavy_3/phase4_sc.mp3"
           },
-          "has_sidechain": true
+          "has_sidechain": true,
+          "specs": {
+            "tap": "vctk/Shotgun-heavy_3/tap.jpg",
+            "phase1": "vctk/Shotgun-heavy_3/phase1.jpg",
+            "phase2": "vctk/Shotgun-heavy_3/phase2.jpg",
+            "phase3": "vctk/Shotgun-heavy_3/phase3.jpg",
+            "phase1_sc": "vctk/Shotgun-heavy_3/phase1_sc.jpg",
+            "phase2_sc": "vctk/Shotgun-heavy_3/phase2_sc.jpg",
+            "phase3_sc": "vctk/Shotgun-heavy_3/phase3_sc.jpg",
+            "phase4": "vctk/Shotgun-heavy_3/phase4.jpg",
+            "phase4_sc": "vctk/Shotgun-heavy_3/phase4_sc.jpg"
+          }
         },
         {
           "id": "sm57-0",
@@ -341,9 +594,22 @@
             "phase3": "vctk/sm57-0/phase3.mp3",
             "phase1_sc": "vctk/sm57-0/phase1_sc.mp3",
             "phase2_sc": "vctk/sm57-0/phase2_sc.mp3",
-            "phase3_sc": "vctk/sm57-0/phase3_sc.mp3"
+            "phase3_sc": "vctk/sm57-0/phase3_sc.mp3",
+            "phase4": "vctk/sm57-0/phase4.mp3",
+            "phase4_sc": "vctk/sm57-0/phase4_sc.mp3"
           },
-          "has_sidechain": true
+          "has_sidechain": true,
+          "specs": {
+            "tap": "vctk/sm57-0/tap.jpg",
+            "phase1": "vctk/sm57-0/phase1.jpg",
+            "phase2": "vctk/sm57-0/phase2.jpg",
+            "phase3": "vctk/sm57-0/phase3.jpg",
+            "phase1_sc": "vctk/sm57-0/phase1_sc.jpg",
+            "phase2_sc": "vctk/sm57-0/phase2_sc.jpg",
+            "phase3_sc": "vctk/sm57-0/phase3_sc.jpg",
+            "phase4": "vctk/sm57-0/phase4.jpg",
+            "phase4_sc": "vctk/sm57-0/phase4_sc.jpg"
+          }
         },
         {
           "id": "Contact_Mic_L-moanin",
@@ -355,9 +621,22 @@
             "phase3": "vctk/Contact_Mic_L-moanin/phase3.mp3",
             "phase1_sc": "vctk/Contact_Mic_L-moanin/phase1_sc.mp3",
             "phase2_sc": "vctk/Contact_Mic_L-moanin/phase2_sc.mp3",
-            "phase3_sc": "vctk/Contact_Mic_L-moanin/phase3_sc.mp3"
+            "phase3_sc": "vctk/Contact_Mic_L-moanin/phase3_sc.mp3",
+            "phase4": "vctk/Contact_Mic_L-moanin/phase4.mp3",
+            "phase4_sc": "vctk/Contact_Mic_L-moanin/phase4_sc.mp3"
           },
-          "has_sidechain": true
+          "has_sidechain": true,
+          "specs": {
+            "tap": "vctk/Contact_Mic_L-moanin/tap.jpg",
+            "phase1": "vctk/Contact_Mic_L-moanin/phase1.jpg",
+            "phase2": "vctk/Contact_Mic_L-moanin/phase2.jpg",
+            "phase3": "vctk/Contact_Mic_L-moanin/phase3.jpg",
+            "phase1_sc": "vctk/Contact_Mic_L-moanin/phase1_sc.jpg",
+            "phase2_sc": "vctk/Contact_Mic_L-moanin/phase2_sc.jpg",
+            "phase3_sc": "vctk/Contact_Mic_L-moanin/phase3_sc.jpg",
+            "phase4": "vctk/Contact_Mic_L-moanin/phase4.jpg",
+            "phase4_sc": "vctk/Contact_Mic_L-moanin/phase4_sc.jpg"
+          }
         }
       ]
     },
@@ -375,9 +654,22 @@
             "phase3": "tabla/Shotgun-heavy_3/phase3.mp3",
             "phase1_sc": "tabla/Shotgun-heavy_3/phase1_sc.mp3",
             "phase2_sc": "tabla/Shotgun-heavy_3/phase2_sc.mp3",
-            "phase3_sc": "tabla/Shotgun-heavy_3/phase3_sc.mp3"
+            "phase3_sc": "tabla/Shotgun-heavy_3/phase3_sc.mp3",
+            "phase4": "tabla/Shotgun-heavy_3/phase4.mp3",
+            "phase4_sc": "tabla/Shotgun-heavy_3/phase4_sc.mp3"
           },
-          "has_sidechain": true
+          "has_sidechain": true,
+          "specs": {
+            "tap": "tabla/Shotgun-heavy_3/tap.jpg",
+            "phase1": "tabla/Shotgun-heavy_3/phase1.jpg",
+            "phase2": "tabla/Shotgun-heavy_3/phase2.jpg",
+            "phase3": "tabla/Shotgun-heavy_3/phase3.jpg",
+            "phase1_sc": "tabla/Shotgun-heavy_3/phase1_sc.jpg",
+            "phase2_sc": "tabla/Shotgun-heavy_3/phase2_sc.jpg",
+            "phase3_sc": "tabla/Shotgun-heavy_3/phase3_sc.jpg",
+            "phase4": "tabla/Shotgun-heavy_3/phase4.jpg",
+            "phase4_sc": "tabla/Shotgun-heavy_3/phase4_sc.jpg"
+          }
         },
         {
           "id": "sm57-0",
@@ -389,9 +681,22 @@
             "phase3": "tabla/sm57-0/phase3.mp3",
             "phase1_sc": "tabla/sm57-0/phase1_sc.mp3",
             "phase2_sc": "tabla/sm57-0/phase2_sc.mp3",
-            "phase3_sc": "tabla/sm57-0/phase3_sc.mp3"
+            "phase3_sc": "tabla/sm57-0/phase3_sc.mp3",
+            "phase4": "tabla/sm57-0/phase4.mp3",
+            "phase4_sc": "tabla/sm57-0/phase4_sc.mp3"
           },
-          "has_sidechain": true
+          "has_sidechain": true,
+          "specs": {
+            "tap": "tabla/sm57-0/tap.jpg",
+            "phase1": "tabla/sm57-0/phase1.jpg",
+            "phase2": "tabla/sm57-0/phase2.jpg",
+            "phase3": "tabla/sm57-0/phase3.jpg",
+            "phase1_sc": "tabla/sm57-0/phase1_sc.jpg",
+            "phase2_sc": "tabla/sm57-0/phase2_sc.jpg",
+            "phase3_sc": "tabla/sm57-0/phase3_sc.jpg",
+            "phase4": "tabla/sm57-0/phase4.jpg",
+            "phase4_sc": "tabla/sm57-0/phase4_sc.jpg"
+          }
         },
         {
           "id": "Contact_Mic_L-moanin",
@@ -403,9 +708,22 @@
             "phase3": "tabla/Contact_Mic_L-moanin/phase3.mp3",
             "phase1_sc": "tabla/Contact_Mic_L-moanin/phase1_sc.mp3",
             "phase2_sc": "tabla/Contact_Mic_L-moanin/phase2_sc.mp3",
-            "phase3_sc": "tabla/Contact_Mic_L-moanin/phase3_sc.mp3"
+            "phase3_sc": "tabla/Contact_Mic_L-moanin/phase3_sc.mp3",
+            "phase4": "tabla/Contact_Mic_L-moanin/phase4.mp3",
+            "phase4_sc": "tabla/Contact_Mic_L-moanin/phase4_sc.mp3"
           },
-          "has_sidechain": true
+          "has_sidechain": true,
+          "specs": {
+            "tap": "tabla/Contact_Mic_L-moanin/tap.jpg",
+            "phase1": "tabla/Contact_Mic_L-moanin/phase1.jpg",
+            "phase2": "tabla/Contact_Mic_L-moanin/phase2.jpg",
+            "phase3": "tabla/Contact_Mic_L-moanin/phase3.jpg",
+            "phase1_sc": "tabla/Contact_Mic_L-moanin/phase1_sc.jpg",
+            "phase2_sc": "tabla/Contact_Mic_L-moanin/phase2_sc.jpg",
+            "phase3_sc": "tabla/Contact_Mic_L-moanin/phase3_sc.jpg",
+            "phase4": "tabla/Contact_Mic_L-moanin/phase4.jpg",
+            "phase4_sc": "tabla/Contact_Mic_L-moanin/phase4_sc.jpg"
+          }
         }
       ]
     }
