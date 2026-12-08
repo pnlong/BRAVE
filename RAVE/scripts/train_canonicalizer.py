@@ -86,7 +86,7 @@ def parse_args():
     p.add_argument("--name", required=True)
     p.add_argument("--out_path", default="runs/")
     p.add_argument("--n_signal", type=int, default=131072)
-    p.add_argument("--batch", type=int, default=4)
+    p.add_argument("--batch", type=int, default=8)
     p.add_argument("--max_steps", type=int, default=None,
                    help="Total optimizer steps (default: CANON_MAX_STEPS from gin, else 100000)")
     p.add_argument("--workers", type=int, default=0)
@@ -104,8 +104,8 @@ def parse_args():
     p.add_argument(
         "--log_audio_every_n_steps",
         type=int,
-        default=1000,
-        help="W&B audio at most every N train steps (default: 1000; 0 = every val)",
+        default=25000,
+        help="W&B audio at most every N train steps (default: 25000; 0 = every val)",
     )
     p.add_argument("--calibration_batches", type=int, default=None)
     p.add_argument("--no_calibrate_scales", action="store_true")
@@ -418,6 +418,7 @@ def main():
         name=run_name,
         save_dir=str(out_dir),
         offline=args.wandb_offline,
+        settings=rave.core.wandb_system_settings(),
         config={
             "db_path": args.db_path,
             "ood_db_path": args.ood_db_path,

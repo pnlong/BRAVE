@@ -9,6 +9,7 @@ import torch.nn as nn
 
 from .config import CycleGANManifest, load_cyclegan_checkpoint
 from .latent_canonicalizer import LatentCanonicalizer, infer_latent_warp_hparams
+from .pca_warp import rebuild_pca_latent_warp_from_state
 from .waveform_canonicalizer import build_waveform_canonicalizer
 
 
@@ -22,9 +23,29 @@ def build_cyclegan_warps(
 ) -> Tuple[nn.Module, nn.Module]:
     mode = manifest.canonicalizer_type
     if mode == "latent":
+        init_mode = getattr(manifest, "init_mode", "identity") or "identity"
+        pca_rank = getattr(manifest, "pca_rank", None) or None
+        if pca_rank:
+            tail = getattr(manifest, "pca_tail_mode", "noise") or "noise"
+            warp_xy = rebuild_pca_latent_warp_from_state(
+                warp_xy_state,
+                full_latent_size=backbone_x.latent_size,
+                rank=int(pca_rank),
+                init_mode=init_mode,
+                tail_mode=tail,
+            )
+            warp_yx = rebuild_pca_latent_warp_from_state(
+                warp_yx_state,
+                full_latent_size=backbone_y.latent_size,
+                rank=int(pca_rank),
+                init_mode=init_mode,
+                tail_mode=tail,
+            )
+            # rebuild_* already load_state_dict
+            device = next(backbone_x.parameters()).device
+            return warp_xy.to(device), warp_yx.to(device)
         xy_h = infer_latent_warp_hparams(warp_xy_state)
         yx_h = infer_latent_warp_hparams(warp_yx_state)
-        init_mode = getattr(manifest, "init_mode", "identity") or "identity"
         warp_xy = LatentCanonicalizer(
             latent_size=backbone_x.latent_size, init_mode=init_mode, **xy_h)
         warp_yx = LatentCanonicalizer(

@@ -21,7 +21,7 @@ export DOMAIN_X_FRACTION="${DOMAIN_X_FRACTION:-0.5}"
 export RUN_NAME="${RUN_NAME:-joint_fader_tap_water}"
 export CONFIG="${CONFIG:-configs/brave_fader_joint_tap_water.gin}"
 export OUT_PATH="${OUT_PATH:-${BRAVE_STORAGE}/joint_fader_tap_water/runs}"
-export BATCH="${BATCH:-8}"
+export BATCH="${BATCH:-32}"
 export WORKERS="${WORKERS:-8}"
 
 unset CKPT WANDB_RUN_ID GPUS GPU DB_PATH

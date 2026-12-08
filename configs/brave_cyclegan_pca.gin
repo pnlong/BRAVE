@@ -1,0 +1,31 @@
+# Low-rank PCA CycleGAN: warp in the informative PCA subspace only.
+# Enc → PCA_src[:k] → W_k → invPCA_tgt(+noise) → Dec
+#
+# k=8 matches f≈0.95 after RAVE power-of-two roundup on foundation
+# tap ↔ rain (and similar playlists). Override:
+#   OVERRIDE='PCA_WARP_RANK=16'
+# or derive from buffers:
+#   OVERRIDE='PCA_WARP_RANK=None'  # not supported; omit rank and set PCA_FIDELITY only
+#   — use a gin without PCA_WARP_RANK and set PCA_FIDELITY = 0.95
+#
+# Usage:
+#   CYCLEGAN_CONFIG=configs/brave_cyclegan_pca.gin \
+#   CANONICALIZER_TYPE=latent \
+#   CKPT_X=... DB_PATH_X=... BACKBONE_X_CONFIG=configs/brave.gin \
+#   CKPT_Y=... DB_PATH_Y=... BACKBONE_Y_CONFIG=configs/brave.gin \
+#   OUT_PATH=... RUN_NAME=tap_fx_sc_rain_sounds_pca8_wf_cyc_mlp2 \
+#   sbatch scripts/train_cyclegan.sbatch
+
+include "brave_cyclegan_best.gin"
+
+from __gin__ import dynamic_registration
+import rave.canonicalizer.pca_warp
+
+PCA_WARP_RANK = 8
+PCA_FIDELITY = 0.95
+PCA_TAIL_MODE = "noise"
+
+# Inner MLP matches warp rank (not full 128).
+rave.canonicalizer.latent_canonicalizer.LatentCanonicalizer:
+    n_layers = 2
+    hidden_size = %PCA_WARP_RANK

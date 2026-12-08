@@ -131,13 +131,29 @@ def canonicalizer_collate(
             attr_items.append(None)
     if all(a is None for a in attr_items):
         return xs, None, domains
-    template = next(a for a in attr_items if a is not None)
+    # Separate conditional: X/Y Faders may have different attr widths (e.g. 5 vs 6).
+    # Pad channel dim to the max so we can stack; callers crop back to native width.
+    widths = [int(a.shape[0]) for a in attr_items if a is not None]
+    max_k = max(widths)
+    t_len = next(a.shape[-1] for a in attr_items if a is not None)
     stacked = []
     for a in attr_items:
         if a is None:
-            stacked.append(torch.zeros_like(template))
-        else:
+            stacked.append(torch.zeros(max_k, t_len, dtype=torch.float32))
+            continue
+        if a.shape[0] == max_k:
             stacked.append(a)
+            continue
+        if a.shape[0] > max_k:
+            stacked.append(a[:max_k])
+            continue
+        pad = torch.zeros(
+            max_k - a.shape[0],
+            a.shape[-1],
+            dtype=a.dtype,
+            device=a.device,
+        )
+        stacked.append(torch.cat([a, pad], dim=0))
     return xs, torch.stack(stacked), domains
 
 

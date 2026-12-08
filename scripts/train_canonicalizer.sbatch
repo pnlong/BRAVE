@@ -30,7 +30,7 @@ source "${BRAVE_ROOT}/scripts/load_env.sh"
 # sbatch --export=ALL would leak that into canonicalizer runs. Use a dedicated var.
 CANONICALIZER_CONFIG="${CANONICALIZER_CONFIG:-configs/brave_canonicalizer.gin}"
 OUT_PATH="${OUT_PATH:-${BRAVE_RUNS:-${BRAVE_ROOT}/runs}}"
-BATCH="${BATCH:-4}"
+BATCH="${BATCH:-8}"
 WORKERS="${WORKERS:-0}"
 N_SIGNAL="${N_SIGNAL:-131072}"
 MAX_STEPS="${MAX_STEPS:-}"

@@ -56,6 +56,21 @@ def test_ood_fader_dataset_loads():
     assert attr.shape == (2, 32)
 
 
+def test_canonicalizer_collate_pads_mixed_attr_widths():
+    """Separate conditional: X/Y Faders can differ in K (e.g. 5 vs 6)."""
+    t = 8
+    items = [
+        (torch.zeros(1, 16), torch.zeros(5, t), DOMAIN_IN),
+        (torch.zeros(1, 16), torch.zeros(6, t), DOMAIN_OOD),
+        (torch.zeros(1, 16), None, DOMAIN_IN),
+    ]
+    xs, attrs, domains = canonicalizer_collate(items)
+    assert xs.shape == (3, 1, 16)
+    assert attrs.shape == (3, 6, t)
+    assert torch.equal(attrs[0, 5], torch.zeros(t))
+    assert domains == [DOMAIN_IN, DOMAIN_OOD, DOMAIN_IN]
+
+
 def test_stratified_domain_counts_half_split():
     assert stratified_domain_counts(4, 0.5) == (2, 2)
     assert stratified_domain_counts(8, 0.5) == (4, 4)

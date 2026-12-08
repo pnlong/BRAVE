@@ -669,7 +669,8 @@ def get_valid_extensions():
         return ['.wav', '.flac', '.ogg', '.aiff', '.aif', '.aifc']
 
 
-DEFAULT_LOG_AUDIO_EVERY_N_STEPS = 20000
+DEFAULT_LOG_AUDIO_EVERY_N_STEPS = 25000
+DEFAULT_LOG_AUDIO_FORMAT = "mp3"
 _AUDIO_LOG_LAST_STEP = "_brave_audio_log_step"
 
 
@@ -718,6 +719,45 @@ def bind_log_audio_every_n_steps(every_n_steps: Optional[int]) -> None:
         gin.bind_parameter("core.log_audio.every_n_steps", int(every_n_steps))
 
 
+def wandb_system_settings(sample_interval: float = 10.0):
+    """W&B settings that keep GPU/CPU system metrics enabled for training probes."""
+    import wandb
+
+    return wandb.Settings(
+        x_stats_sampling_interval=float(sample_interval),
+        x_disable_stats=False,
+    )
+
+
+def _waveform_to_wandb_audio(waveform, sample_rate: int, audio_format: str):
+    """Build a ``wandb.Audio`` object, preferring compressed formats when requested."""
+    import tempfile
+
+    import wandb
+
+    fmt = (audio_format or "wav").lower().lstrip(".")
+    arr = np.asarray(waveform)
+    if fmt in ("", "wav", "wave"):
+        return wandb.Audio(arr, sample_rate=sample_rate)
+
+    # Compressed path: write a temp file (W&B uploads by path during log).
+    if arr.ndim == 1:
+        tensor = torch.as_tensor(arr, dtype=torch.float32).unsqueeze(0)
+    else:
+        tensor = torch.as_tensor(arr, dtype=torch.float32)
+        if tensor.shape[0] > tensor.shape[-1]:
+            # Likely [T, C] -> [C, T]
+            tensor = tensor.T.contiguous()
+    tmp_dir = tempfile.mkdtemp(prefix="brave_wandb_audio_")
+    path = os.path.join(tmp_dir, f"clip.{fmt}")
+    try:
+        torchaudio.save(path, tensor.cpu(), sample_rate, format=fmt)
+        return wandb.Audio(path, sample_rate=sample_rate, format=fmt)
+    except Exception:
+        # Fall back to in-memory wav if the backend cannot encode fmt.
+        return wandb.Audio(arr, sample_rate=sample_rate)
+
+
 @gin.configurable(module="core")
 def log_audio(
     logger,
@@ -728,6 +768,7 @@ def log_audio(
     *,
     pl_module=None,
     every_n_steps: int = DEFAULT_LOG_AUDIO_EVERY_N_STEPS,
+    audio_format: str = DEFAULT_LOG_AUDIO_FORMAT,
 ) -> bool:
     """Log waveform to W&B. Returns whether this call was allowed to log."""
     if step is None and pl_module is not None:
@@ -738,7 +779,7 @@ def log_audio(
         return False
     import wandb
     if logger is not None and wandb.run is not None:
-        audio = wandb.Audio(np.asarray(waveform), sample_rate=sample_rate)
+        audio = _waveform_to_wandb_audio(waveform, sample_rate, audio_format)
         wandb.log({key: audio}, step=step)
     return True
 

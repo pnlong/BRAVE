@@ -365,3 +365,161 @@ def test_joint_export_manifest_flags_shared_load(monkeypatch):
     assert bx is by
     assert manifest.geometry == "joint"
     assert warp.init_mode == "identity"
+
+
+def _backbone_with_pca(latent_size=8):
+    """Fake AE with identity PCA; export f=0.95 rank is 3 → pow2 4."""
+    bb = _FakeBackbone(latent_size=latent_size)
+    bb.register_buffer("latent_mean", torch.zeros(latent_size))
+    bb.register_buffer("latent_pca", torch.eye(latent_size))
+    # Indices 0..2 stay ≤0.95; index 3 first exceeds → export_rank=3.
+    fid = torch.tensor(
+        [0.50, 0.80, 0.94, 0.96] + [1.0] * (latent_size - 4),
+        dtype=torch.float32,
+    )
+    fid[-1] = 1.0
+    bb.register_buffer("fidelity", fid)
+    return bb
+
+
+def test_pca_latent_warp_roundtrip_and_shapes():
+    from rave.canonicalizer.pca_warp import (
+        PcaLatentWarp,
+        build_pca_latent_warp,
+        recommended_pca_rank,
+        rebuild_pca_latent_warp_from_state,
+    )
+
+    bb_x = _backbone_with_pca(8)
+    bb_y = _backbone_with_pca(8)
+    assert recommended_pca_rank(bb_x.fidelity, 0.95, round_pow2=True) == 4
+    warp = build_pca_latent_warp(
+        project_backbone=bb_x,
+        unproject_backbone=bb_y,
+        rank=4,
+        init_mode="random",
+        tail_mode="zero",
+    )
+    assert isinstance(warp, PcaLatentWarp)
+    assert warp.rank == 4
+    assert warp.n_layers in (1, 2)
+    z = torch.randn(2, 8, 5)
+    out = warp(z)
+    assert out.shape == z.shape
+    # State dict roundtrip via rebuild
+    rebuilt = rebuild_pca_latent_warp_from_state(
+        warp.state_dict(),
+        full_latent_size=8,
+        rank=4,
+        init_mode="random",
+        tail_mode="zero",
+    )
+    z2 = torch.randn(1, 8, 3)
+    torch.manual_seed(0)
+    a = warp(z2)
+    torch.manual_seed(0)
+    b = rebuilt(z2)
+    # zero tail ⇒ deterministic
+    assert torch.allclose(a, b, atol=1e-5)
+
+
+def test_pca_warp_identity_passthrough_on_shared_backbone():
+    from rave.canonicalizer.pca_warp import build_pca_latent_warp
+
+    bb = _backbone_with_pca(8)
+    warp = build_pca_latent_warp(
+        project_backbone=bb,
+        unproject_backbone=bb,
+        rank=4,
+        init_mode="identity",
+        tail_mode="noise",  # auto-upgraded to passthrough for shared+identity
+    )
+    assert warp.tail_mode == "passthrough"
+    z = torch.randn(2, 8, 4)
+    assert torch.allclose(warp(z), z, atol=1e-5)
+
+
+def test_tiny_trainer_accepts_pca_warp():
+    from rave.canonicalizer.pca_warp import build_pca_latent_warp
+
+    bb_x = _backbone_with_pca(8)
+    bb_y = _backbone_with_pca(8)
+    warp_xy = build_pca_latent_warp(
+        project_backbone=bb_x,
+        unproject_backbone=bb_y,
+        rank=4,
+        init_mode="random",
+        tail_mode="zero",
+    )
+    warp_yx = build_pca_latent_warp(
+        project_backbone=bb_y,
+        unproject_backbone=bb_x,
+        rank=4,
+        init_mode="random",
+        tail_mode="zero",
+    )
+    t = _tiny_trainer(
+        backbone_x=bb_x,
+        backbone_y=bb_y,
+        warp_xy=warp_xy,
+        warp_yx=warp_yx,
+        cycle_domain="waveform",
+        disc_x=SimpleNamespace(),
+        disc_y=SimpleNamespace(),
+    )
+    x = torch.randn(2, 1, 64)
+    y = torch.randn(2, 1, 64)
+    y_hat, _, z = t._forward_g_xy(x)
+    assert y_hat.shape[0] == 2
+    assert z.shape[1] == 8
+    x_hat, _, _ = t._forward_g_yx(y)
+    assert x_hat.shape[0] == 2
+
+
+def _fake_feat_pyramid(batch: int, channels: int = 4, t: int = 8):
+    """Minimal multi-scale D feature lists for FM unit tests."""
+    return [
+        [
+            torch.randn(batch, channels, t),
+            torch.randn(batch, 1, t),
+        ]
+    ]
+
+
+def test_feature_matching_maybe_class_unequal_class_counts():
+    """Regression: class-aware FM must not crash when #reals[c] != #fakes[c]."""
+    t = _tiny_trainer(
+        disc_x=SimpleNamespace(),
+        disc_y=SimpleNamespace(),
+        num_skipped_features=0,
+    )
+    # 3 reals (classes 0,0,1) vs 4 fakes (0,0,0,1) — the crash shape at step 50k.
+    feat_real = _fake_feat_pyramid(3)
+    feat_fake = _fake_feat_pyramid(4)
+    # cls shape (B, A, T); matcher reads [:, 0, 0].
+    cls_real = torch.zeros(3, 1, 2, dtype=torch.long)
+    cls_real[0, 0, :] = 0
+    cls_real[1, 0, :] = 0
+    cls_real[2, 0, :] = 1
+    cls_fake = torch.zeros(4, 1, 2, dtype=torch.long)
+    cls_fake[0, 0, :] = 0
+    cls_fake[1, 0, :] = 0
+    cls_fake[2, 0, :] = 0
+    cls_fake[3, 0, :] = 1
+
+    loss = t._feature_matching_maybe_class(feat_real, feat_fake, cls_real, cls_fake)
+    assert loss.ndim == 0 and torch.isfinite(loss)
+
+
+def test_feature_matching_maybe_class_no_overlap_falls_back():
+    t = _tiny_trainer(
+        disc_x=SimpleNamespace(),
+        disc_y=SimpleNamespace(),
+        num_skipped_features=0,
+    )
+    feat_real = _fake_feat_pyramid(2)
+    feat_fake = _fake_feat_pyramid(4)
+    cls_real = torch.zeros(2, 1, 1, dtype=torch.long)  # class 0
+    cls_fake = torch.ones(4, 1, 1, dtype=torch.long)   # class 1 only
+    loss = t._feature_matching_maybe_class(feat_real, feat_fake, cls_real, cls_fake)
+    assert loss.ndim == 0 and torch.isfinite(loss)

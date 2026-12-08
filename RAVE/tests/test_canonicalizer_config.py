@@ -62,6 +62,9 @@ def test_cyclegan_manifest_latent_layers_roundtrip():
         init_mode="random",
         geometry="separate",
         shared_backbone=False,
+        pca_rank=8,
+        pca_fidelity=0.95,
+        pca_tail_mode="noise",
     ).to_dict()
     loaded = CycleGANManifest.from_dict(data)
     assert loaded.latent_n_layers == 2
@@ -71,6 +74,10 @@ def test_cyclegan_manifest_latent_layers_roundtrip():
     assert loaded.init_mode == "random"
     assert loaded.geometry == "separate"
     assert loaded.shared_backbone is False
+    assert loaded.pca_rank == 8
+    assert loaded.pca_fidelity == 0.95
+    assert loaded.pca_tail_mode == "noise"
+    assert data.get("pca_rank") == 8
     legacy = CycleGANManifest.from_dict({
         "canonicalizer_type": "latent",
         "backbone_x_config": "/x.gin",

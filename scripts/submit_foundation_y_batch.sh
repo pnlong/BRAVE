@@ -77,7 +77,7 @@ for entry in "${ENTRIES[@]}"; do
   export RUN_NAME="${run_name}"
   export CONFIG
   export OUT_PATH="${out_path}"
-  export BATCH="${BATCH:-8}"
+  export BATCH="${BATCH:-32}"
   export WORKERS="${WORKERS:-8}"
 
   job_id="$(

@@ -497,6 +497,10 @@ class CycleGANTrainer(pl.LightningModule):
         else:
             z_src, x_mb = self._encode_latent(self.backbone_x, x)
             z = self._apply_warp(self.warp_xy, z_src)
+        if attr_norm_y is None:
+            attr_norm_y = self._default_attr_norm(
+                self.backbone_y, x.shape[0], z.shape[-1]
+            )
         y_raw, y_mb = self._decode(self.backbone_y, z, attr_norm=attr_norm_y)
         return self._align_waveforms(x, y_raw), y_mb, z
 
@@ -512,8 +516,26 @@ class CycleGANTrainer(pl.LightningModule):
         else:
             z_src, y_mb = self._encode_latent(self.backbone_y, y)
             z = self._apply_warp(self.warp_yx, z_src)
+        if attr_norm_x is None:
+            attr_norm_x = self._default_attr_norm(
+                self.backbone_x, y.shape[0], z.shape[-1]
+            )
         x_raw, x_mb = self._decode(self.backbone_x, z, attr_norm=attr_norm_x)
         return self._align_waveforms(y, x_raw), x_mb, z
+
+    def _attr_slice_width(
+        self, attr_info: DomainAttrInfo, backbone: nn.Module
+    ) -> Optional[int]:
+        """Crop collate padding only when native width == backbone schema (separate)."""
+        from .backbone import backbone_num_attributes
+
+        n_native = int(attr_info.num_attributes or 0)
+        if n_native <= 0:
+            return None
+        n_schema = int(backbone_num_attributes(backbone) or 0)
+        if n_schema == n_native:
+            return n_native
+        return None
 
     @staticmethod
     def _align_waveforms(ref: torch.Tensor, other: torch.Tensor) -> torch.Tensor:
@@ -598,10 +620,39 @@ class CycleGANTrainer(pl.LightningModule):
         self,
         attr_raw: Optional[torch.Tensor],
         mask: torch.Tensor,
+        *,
+        width: Optional[int] = None,
     ) -> Optional[torch.Tensor]:
         if attr_raw is None or not mask.any():
             return None
-        return attr_raw[mask]
+        out = attr_raw[mask]
+        if width is None or width <= 0:
+            return out
+        # Collate may have padded to max(K_x, K_y); crop back to native width.
+        if out.shape[1] > width:
+            return out[:, :width]
+        if out.shape[1] < width:
+            pad = out.new_zeros(out.shape[0], width - out.shape[1], out.shape[2])
+            return torch.cat([out, pad], dim=1)
+        return out
+
+    def _default_attr_norm(
+        self,
+        backbone: nn.Module,
+        batch: int,
+        t_lat: int,
+    ) -> Optional[torch.Tensor]:
+        """Neutral schema-width attr_norm for Fader decode (demos / fallbacks).
+
+        Zero in [-1, 1] matches missing-slot fill in assemble_*; used when
+        callers omit conditioning (val nn~ blocks, identity without ret attrs).
+        """
+        from .backbone import backbone_num_attributes
+
+        n = int(backbone_num_attributes(backbone) or 0)
+        if n <= 0:
+            return None
+        return torch.zeros(batch, n, t_lat, device=self.device)
 
     def _assemble_xy_conds(
         self,
@@ -698,13 +749,19 @@ class CycleGANTrainer(pl.LightningModule):
 
         if x_mask.any():
             x_samples = x_raw[x_mask]
-            attr_x = self._slice_attrs(attr_raw, x_mask)
+            attr_x = self._slice_attrs(
+                attr_raw,
+                x_mask,
+                width=self._attr_slice_width(self.attr_info_x, self.backbone_x),
+            )
             z_x, x_mb = self._encode_latent(self.backbone_x, x_samples)
             t_lat = z_x.shape[-1]
             c_y_fwd, c_x_ret = self._assemble_xy_conds(
                 attr_x, x_samples.shape[0], t_lat)
             outputs["attr_cls_y_fwd"] = c_y_fwd.attr_cls
             outputs["attr_cls_x_true"] = c_x_ret.attr_cls
+            outputs["attr_norm_y_fwd"] = c_y_fwd.attr_norm
+            outputs["attr_norm_x_ret"] = c_x_ret.attr_norm
             if self.canonicalizer_type == "waveform":
                 y_fake, y_fake_mb, z_xy = self._forward_g_xy(
                     x_samples, attr_norm_y=c_y_fwd.attr_norm)
@@ -771,13 +828,19 @@ class CycleGANTrainer(pl.LightningModule):
 
         if y_mask.any():
             y_samples = x_raw[y_mask]
-            attr_y = self._slice_attrs(attr_raw, y_mask)
+            attr_y = self._slice_attrs(
+                attr_raw,
+                y_mask,
+                width=self._attr_slice_width(self.attr_info_y, self.backbone_y),
+            )
             z_y, y_mb = self._encode_latent(self.backbone_y, y_samples)
             t_lat = z_y.shape[-1]
             c_x_fwd, c_y_ret = self._assemble_yx_conds(
                 attr_y, y_samples.shape[0], t_lat)
             outputs["attr_cls_x_fwd"] = c_x_fwd.attr_cls
             outputs["attr_cls_y_true"] = c_y_ret.attr_cls
+            outputs["attr_norm_x_fwd"] = c_x_fwd.attr_norm
+            outputs["attr_norm_y_ret"] = c_y_ret.attr_norm
             if self.attr_info_x.num_attributes > 0 and attr_y is not None:
                 # X-true unused for Y samples; keep for symmetry / logging
                 pass
@@ -910,7 +973,10 @@ class CycleGANTrainer(pl.LightningModule):
 
         loss = zero
         if y_mask.any():
-            y_id, y_id_mb, _ = self._forward_g_xy(fwd["y"])
+            y_id, y_id_mb, _ = self._forward_g_xy(
+                fwd["y"],
+                attr_norm_y=fwd.get("attr_norm_y_ret"),
+            )
             stft, rms = self._cycle_loss(
                 self.backbone_y,
                 fwd["y"],
@@ -921,7 +987,10 @@ class CycleGANTrainer(pl.LightningModule):
             )
             loss = loss + self._weighted_cycle(stft, rms)
         if x_mask.any():
-            x_id, x_id_mb, _ = self._forward_g_yx(fwd["x"])
+            x_id, x_id_mb, _ = self._forward_g_yx(
+                fwd["x"],
+                attr_norm_x=fwd.get("attr_norm_x_ret"),
+            )
             stft, rms = self._cycle_loss(
                 self.backbone_x,
                 fwd["x"],
@@ -1077,42 +1146,58 @@ class CycleGANTrainer(pl.LightningModule):
         cls_real: Optional[torch.Tensor],
         cls_fake: Optional[torch.Tensor],
     ) -> torch.Tensor:
-        """FM; if class labels present, match fakes to same-class reals when possible."""
+        """FM; if class labels present, match fakes to same-class reals when possible.
+
+        Per shared first-attr class, compare each fake to the mean real of that
+        class (broadcast-safe). Falls back to unconditional FM when labels are
+        missing or no class overlaps — never pairs unequal batch dims.
+        """
+        def _fm(
+            real: List[List[torch.Tensor]],
+            fake: List[List[torch.Tensor]],
+        ) -> torch.Tensor:
+            """FM with unequal-B safety: match fakes to mean real when needed."""
+            n_r = real[0][-1].shape[0]
+            n_f = fake[0][-1].shape[0]
+            if n_r != n_f:
+                real = [
+                    [layer.mean(dim=0, keepdim=True) for layer in scale]
+                    for scale in real
+                ]
+            return feature_matching_loss(
+                real,
+                fake,
+                num_skipped_features=self.num_skipped_features,
+            )
+
         if (
             cls_real is None
             or cls_fake is None
             or cls_real.numel() == 0
             or cls_fake.numel() == 0
             or feat_real[0][-1].shape[0] != cls_real.shape[0]
+            or feat_fake[0][-1].shape[0] != cls_fake.shape[0]
         ):
-            return feature_matching_loss(
-                feat_real,
-                feat_fake,
-                num_skipped_features=self.num_skipped_features,
-            )
+            return _fm(feat_real, feat_fake)
+
         real_ids = cls_real[:, 0, 0].long()
         fake_ids = cls_fake[:, 0, 0].long()
-        # Use reals whose first-attr class appears among fakes.
-        fake_set = set(int(x) for x in fake_ids.unique().tolist())
-        keep = torch.tensor(
-            [int(i) in fake_set for i in real_ids.tolist()],
-            device=real_ids.device,
-            dtype=torch.bool,
-        )
-        if not keep.any():
-            return feature_matching_loss(
-                feat_real,
-                feat_fake,
-                num_skipped_features=self.num_skipped_features,
-            )
-        feat_real_m = [
-            [layer[keep] for layer in scale] for scale in feat_real
-        ]
-        return feature_matching_loss(
-            feat_real_m,
-            feat_fake,
-            num_skipped_features=self.num_skipped_features,
-        )
+        losses: List[torch.Tensor] = []
+        for c in fake_ids.unique().tolist():
+            r_mask = real_ids == int(c)
+            f_mask = fake_ids == int(c)
+            if not bool(r_mask.any()) or not bool(f_mask.any()):
+                continue
+            # Mean real of class c → (1, …); broadcasts against all fakes of c.
+            feat_r = [
+                [layer[r_mask].mean(dim=0, keepdim=True) for layer in scale]
+                for scale in feat_real
+            ]
+            feat_f = [[layer[f_mask] for layer in scale] for scale in feat_fake]
+            losses.append(_fm(feat_r, feat_f))
+        if not losses:
+            return _fm(feat_real, feat_fake)
+        return sum(losses) / len(losses)
 
     @torch.no_grad()
     def _batch_raw_losses(

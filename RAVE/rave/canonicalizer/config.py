@@ -269,6 +269,10 @@ class CycleGANManifest:
     attribute_names_x: Optional[List[str]] = None
     attribute_names_y: Optional[List[str]] = None
     swap_prob: float = 0.0
+    # Low-rank PCA sandwich (None / 0 ⇒ full-latent LatentCanonicalizer).
+    pca_rank: Optional[int] = None
+    pca_fidelity: Optional[float] = None
+    pca_tail_mode: str = "noise"
 
     def to_dict(self) -> dict:
         out = {
@@ -296,6 +300,11 @@ class CycleGANManifest:
             out["latent_n_layers"] = self.latent_n_layers
             if self.latent_hidden_size is not None:
                 out["latent_hidden_size"] = self.latent_hidden_size
+        if self.pca_rank:
+            out["pca_rank"] = int(self.pca_rank)
+            if self.pca_fidelity is not None:
+                out["pca_fidelity"] = float(self.pca_fidelity)
+            out["pca_tail_mode"] = str(self.pca_tail_mode or "noise")
         return out
 
     @classmethod
@@ -305,6 +314,8 @@ class CycleGANManifest:
         geometry = str(data.get("geometry", "joint" if shared else "separate"))
         if geometry not in ("separate", "joint"):
             geometry = "joint" if shared else "separate"
+        pca_rank = data.get("pca_rank")
+        pca_fidelity = data.get("pca_fidelity")
         return cls(
             canonicalizer_type=data["canonicalizer_type"],
             backbone_x_config=data["backbone_x_config"],
@@ -329,6 +340,9 @@ class CycleGANManifest:
             attribute_names_x=list(data.get("attribute_names_x") or []),
             attribute_names_y=list(data.get("attribute_names_y") or []),
             swap_prob=float(data.get("swap_prob", 0.0)),
+            pca_rank=int(pca_rank) if pca_rank else None,
+            pca_fidelity=float(pca_fidelity) if pca_fidelity is not None else None,
+            pca_tail_mode=str(data.get("pca_tail_mode", "noise")),
         )
 
 

@@ -39,7 +39,7 @@ flags.DEFINE_multi_string('config', default="prior/prior_v1.gin", help="config p
 flags.DEFINE_string('db_path', default=None, required=True, help="Preprocessed dataset path")
 flags.DEFINE_string('out_path', default="runs/", help="out directory path")
 flags.DEFINE_multi_integer('gpu', default=None, help='GPU to use')
-flags.DEFINE_integer('batch', 8, help="batch size")
+flags.DEFINE_integer('batch', 32, help="batch size")
 flags.DEFINE_integer('n_signal', 0, help="chunk size (default: given by prior config)")
 flags.DEFINE_string('ckpt', default=None, help="checkpoint to resume")
 flags.DEFINE_integer('workers',
@@ -78,8 +78,8 @@ flags.DEFINE_bool('wandb_offline',
                   help='Log to W&B in offline mode')
 flags.DEFINE_integer(
     'log_audio_every_n_steps',
-    default=20000,
-    help='W&B audio at most every N train steps (default: 20000; 0 = every val epoch)',
+    default=25000,
+    help='W&B audio at most every N train steps (default: 25000; 0 = every val epoch)',
 )
 
 flags.DEFINE_bool('fader',
@@ -239,6 +239,7 @@ def main(argv):
         name=RUN_NAME,
         save_dir=RUN_DIR,
         offline=FLAGS.wandb_offline,
+        settings=rave.core.wandb_system_settings(),
         config={
             'db_path': FLAGS.db_path,
             'model': FLAGS.model,
@@ -248,6 +249,8 @@ def main(argv):
     )
     if FLAGS.wandb_entity:
         wandb_kwargs['entity'] = FLAGS.wandb_entity
+
+    callbacks.append(pl.callbacks.DeviceStatsMonitor(cpu_stats=False))
 
     trainer = pl.Trainer(
         logger=pl.loggers.WandbLogger(**wandb_kwargs),

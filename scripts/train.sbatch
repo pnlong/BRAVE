@@ -24,10 +24,11 @@ source "${BRAVE_ROOT}/scripts/load_env.sh"
 
 CONFIG="${CONFIG:-configs/brave.gin}"
 OUT_PATH="${OUT_PATH:-${BRAVE_RUNS:-${BRAVE_ROOT}/runs}}"
-BATCH="${BATCH:-8}"
+BATCH="${BATCH:-32}"
 WORKERS="${WORKERS:-8}"
 CHANNELS="${CHANNELS:-1}"
 MAX_STEPS="${MAX_STEPS:-1500000}"
+SAVE_EVERY="${SAVE_EVERY:-500000}"
 WANDB_PROJECT="${WANDB_PROJECT:-brave}"
 WANDB_RUN_ID="${WANDB_RUN_ID:-}"
 CKPT="${CKPT:-}"
@@ -52,6 +53,25 @@ slurm_build_gpu_train_args GPU_TRAIN_ARGS
 
 cd "${BRAVE_ROOT}"
 
+# On --requeue / walltime resume: if CKPT points at a run dir file, prefer the
+# newest Lightning resume ckpt in that directory (epoch-epoch=*.ckpt / last.ckpt).
+if [[ -n "${CKPT}" ]]; then
+  _ckpt_dir="$(dirname "${CKPT}")"
+  if [[ -d "${_ckpt_dir}" ]]; then
+    _latest="$(
+      ls -t \
+        "${_ckpt_dir}"/epoch-epoch=*.ckpt \
+        "${_ckpt_dir}"/last.ckpt \
+        2>/dev/null | head -n 1 || true
+    )"
+    if [[ -n "${_latest}" && "${_latest}" != "${CKPT}" ]]; then
+      echo "CKPT auto-refresh: ${CKPT} -> ${_latest}"
+      CKPT="${_latest}"
+    fi
+  fi
+  unset _ckpt_dir _latest
+fi
+
 echo "DB_PATH_X=${DB_PATH_X}"
 if [[ -n "${DB_PATH_Y}" ]]; then
   echo "DB_PATH_Y=${DB_PATH_Y}"
@@ -60,6 +80,7 @@ fi
 echo "RUN_NAME=${RUN_NAME}"
 echo "CONFIG=${CONFIG}"
 echo "OUT_PATH=${OUT_PATH}"
+echo "SAVE_EVERY=${SAVE_EVERY}"
 echo "GPUs: ${GPU_TRAIN_ARGS[*]}"
 if [[ -n "${CKPT}" ]]; then
   echo "WARNING: CKPT=${CKPT} (resuming — unset CKPT for a fresh run)"
@@ -81,6 +102,7 @@ TRAIN_ARGS=(
   --workers="${WORKERS}"
   --channels="${CHANNELS}"
   --max_steps="${MAX_STEPS}"
+  --save_every="${SAVE_EVERY}"
   --wandb_project="${WANDB_PROJECT}"
   "${GPU_TRAIN_ARGS[@]}"
 )

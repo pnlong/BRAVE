@@ -63,6 +63,11 @@ from rave.canonicalizer.gin_setup import (
     resolve_cycle_max_steps,
 )
 from rave.canonicalizer.latent_canonicalizer import LatentCanonicalizer
+from rave.canonicalizer.pca_warp import (
+    backbone_has_pca,
+    build_pca_latent_warp,
+    recommended_pca_rank,
+)
 from rave.canonicalizer.waveform_canonicalizer import build_waveform_canonicalizer
 
 import rave.canonicalizer.callbacks  # noqa: F401
@@ -70,7 +75,39 @@ import rave.canonicalizer.cycle_trainer  # noqa: F401
 import rave.canonicalizer.in_domain_discriminator  # noqa: F401
 import rave.canonicalizer.waveform_canonicalizer  # noqa: F401
 import rave.canonicalizer.latent_canonicalizer  # noqa: F401
+import rave.canonicalizer.pca_warp  # noqa: F401
 from rave import discriminator, dsp  # noqa: F401
+
+
+def _query_gin_value(keys, default=None):
+    for key in keys:
+        try:
+            return gin.query_parameter(key)
+        except ValueError:
+            continue
+    return default
+
+
+def _resolve_pca_warp_rank(backbone_x, backbone_y) -> tuple[Optional[int], Optional[float], str]:
+    """Return ``(rank_or_None, fidelity, tail_mode)`` from gin macros / backbone PCA."""
+    # Gin macros are queried with a leading ``%`` (see ``%CYCLE_MAX_STEPS``).
+    rank = _query_gin_value(("%PCA_WARP_RANK", "PCA_WARP_RANK"), None)
+    fidelity = _query_gin_value(("%PCA_FIDELITY", "PCA_FIDELITY"), None)
+    tail_mode = str(
+        _query_gin_value(("%PCA_TAIL_MODE", "PCA_TAIL_MODE"), "noise") or "noise"
+    )
+    if rank is None and fidelity is None:
+        return None, None, tail_mode
+    fidelity_f = float(fidelity) if fidelity is not None else 0.95
+    if rank is not None:
+        return int(rank), fidelity_f, tail_mode
+    if not backbone_has_pca(backbone_x) or not backbone_has_pca(backbone_y):
+        raise RuntimeError(
+            "PCA_FIDELITY set but one or both backbones lack fitted latent PCA"
+        )
+    kx = recommended_pca_rank(backbone_x.fidelity, fidelity_f)
+    ky = recommended_pca_rank(backbone_y.fidelity, fidelity_f)
+    return max(kx, ky), fidelity_f, tail_mode
 
 
 def parse_args():
@@ -115,7 +152,7 @@ def parse_args():
     p.add_argument("--name", required=True)
     p.add_argument("--out_path", default="runs/")
     p.add_argument("--n_signal", type=int, default=131072)
-    p.add_argument("--batch", type=int, default=4)
+    p.add_argument("--batch", type=int, default=8)
     p.add_argument("--max_steps", type=int, default=None)
     p.add_argument(
         "--resume",
@@ -148,8 +185,8 @@ def parse_args():
     p.add_argument(
         "--log_audio_every_n_steps",
         type=int,
-        default=1000,
-        help="W&B audio at most every N train steps (default: 1000; 0 = every val)",
+        default=25000,
+        help="W&B audio at most every N train steps (default: 25000; 0 = every val)",
     )
     p.add_argument("--calibration_batches", type=int, default=None)
     p.add_argument("--no_calibrate_scales", action="store_true")
@@ -362,6 +399,10 @@ def main():
         args.max_steps if args.max_steps is not None else resolve_cycle_max_steps()
     )
 
+    pca_rank = None
+    pca_fidelity = None
+    pca_tail_mode = "noise"
+
     if args.canonicalizer_type == "waveform":
         print(
             "WARNING: waveform CycleGAN warps are shelved; prefer "
@@ -389,10 +430,36 @@ def main():
         else:
             # Cross-space: identity would feed Enc_X coords into Dec_Y.
             warp_init_mode = "random"
-        warp_xy = LatentCanonicalizer(
-            latent_size=backbone_x.latent_size, init_mode=warp_init_mode)
-        warp_yx = LatentCanonicalizer(
-            latent_size=backbone_y.latent_size, init_mode=warp_init_mode)
+        pca_rank, pca_fidelity, pca_tail_mode = _resolve_pca_warp_rank(
+            backbone_x, backbone_y)
+        if pca_rank is not None:
+            if not backbone_has_pca(backbone_x) or not backbone_has_pca(backbone_y):
+                raise RuntimeError(
+                    "PCA_WARP_RANK/PCA_FIDELITY require fitted PCA on both backbones"
+                )
+            warp_xy = build_pca_latent_warp(
+                project_backbone=backbone_x,
+                unproject_backbone=backbone_y,
+                rank=pca_rank,
+                init_mode=warp_init_mode,
+                tail_mode=pca_tail_mode,
+            )
+            warp_yx = build_pca_latent_warp(
+                project_backbone=backbone_y,
+                unproject_backbone=backbone_x,
+                rank=pca_rank,
+                init_mode=warp_init_mode,
+                tail_mode=pca_tail_mode,
+            )
+            print(
+                f"PCA warp sandwich: rank={pca_rank}, "
+                f"fidelity={pca_fidelity}, tail_mode={getattr(warp_xy, 'tail_mode', pca_tail_mode)}"
+            )
+        else:
+            warp_xy = LatentCanonicalizer(
+                latent_size=backbone_x.latent_size, init_mode=warp_init_mode)
+            warp_yx = LatentCanonicalizer(
+                latent_size=backbone_y.latent_size, init_mode=warp_init_mode)
         ckpt_name = "cyclegan_latent.ckpt"
 
     cycle_domain = None
@@ -453,9 +520,13 @@ def main():
 
     disc_latent_x = None
     disc_latent_y = None
+    # PCA sandwich returns full ambient z; latent D stays at backbone width.
+    # (Inner warp is k-D; ambient I/O is still latent_size.)
+    latent_d_size_x = backbone_x.latent_size
+    latent_d_size_y = backbone_y.latent_size
     if cycle_domain == "latent":
-        disc_x = build_latent_discriminator(backbone_x.latent_size)
-        disc_y = build_latent_discriminator(backbone_y.latent_size)
+        disc_x = build_latent_discriminator(latent_d_size_x)
+        disc_y = build_latent_discriminator(latent_d_size_y)
         if acgan_x or acgan_y:
             print(
                 "WARNING: conditional AC-GAN heads require cycle_domain=waveform; "
@@ -468,8 +539,8 @@ def main():
             n_channels, acgan_num_classes_per_attribute=acgan_y)
         # Track B: waveform cycle + audio D + hybrid latent D
         if lambda_latent_gan > 0.0 and args.canonicalizer_type == "latent":
-            disc_latent_x = build_latent_discriminator(backbone_x.latent_size)
-            disc_latent_y = build_latent_discriminator(backbone_y.latent_size)
+            disc_latent_x = build_latent_discriminator(latent_d_size_x)
+            disc_latent_y = build_latent_discriminator(latent_d_size_y)
 
     lambda_inv = _query_float(
         (
@@ -613,6 +684,9 @@ def main():
         attribute_names_x=list(attr_info_x.names),
         attribute_names_y=list(attr_info_y.names),
         swap_prob=float(trainer_module.swap_prob),
+        pca_rank=int(pca_rank) if pca_rank else None,
+        pca_fidelity=float(pca_fidelity) if pca_fidelity is not None else None,
+        pca_tail_mode=str(getattr(warp_xy, "tail_mode", pca_tail_mode)),
     )
 
     ckpt_callback_kwargs = dict(
@@ -637,6 +711,7 @@ def main():
         ),
         CycleGANExportCallback(out_dir / ckpt_name, manifest),
         rave.core.SaveWandbRunIdCallback(str(out_dir)),
+        pl.callbacks.DeviceStatsMonitor(cpu_stats=False),
     ]
 
     wandb_kwargs = dict(
@@ -644,6 +719,7 @@ def main():
         name=run_name,
         save_dir=str(out_dir),
         offline=args.wandb_offline,
+        settings=rave.core.wandb_system_settings(),
         config={
             "db_path_x": args.db_path_x,
             "db_path_y": args.db_path_y,

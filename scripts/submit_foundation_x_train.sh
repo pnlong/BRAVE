@@ -32,7 +32,7 @@ source "${BRAVE_ROOT}/scripts/env.sh"
 VARIANT="${VARIANT:-both}"  # both | shotgun | shotgun_contact
 CONFIG="${CONFIG:-configs/brave_tap.gin}"
 OUT_PATH="${OUT_PATH:-${BRAVE_STORAGE}/tap_samples/runs}"
-BATCH="${BATCH:-8}"
+BATCH="${BATCH:-32}"
 WORKERS="${WORKERS:-8}"
 
 DB_SHOTGUN="${DB_SHOTGUN:-${BRAVE_STORAGE}/tap_samples/preprocessed_shotgun}"

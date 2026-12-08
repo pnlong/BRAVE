@@ -65,7 +65,7 @@ flags.DEFINE_integer('n_signal',
                      131072,
                      help='Number of audio samples to use during training')
 flags.DEFINE_integer('channels', 0, help="number of audio channels")
-flags.DEFINE_integer('batch', 8, help='Batch size')
+flags.DEFINE_integer('batch', 32, help='Batch size')
 flags.DEFINE_string('ckpt',
                     None,
                     help='Path to previous checkpoint of the run')
@@ -113,8 +113,8 @@ flags.DEFINE_integer(
 )
 flags.DEFINE_integer(
     'log_audio_every_n_steps',
-    default=20000,
-    help='W&B audio at most every N train steps (default: 20000; 0 = every val epoch)',
+    default=25000,
+    help='W&B audio at most every N train steps (default: 25000; 0 = every val epoch)',
 )
 flags.DEFINE_bool(
     'reject_silent',
@@ -463,6 +463,7 @@ def main(argv):
         name=RUN_NAME,
         save_dir=RUN_DIR,
         offline=FLAGS.wandb_offline,
+        settings=rave.core.wandb_system_settings(),
         config={
             'db_path': db_path_x,
             'db_path_x': db_path_x,
@@ -483,6 +484,8 @@ def main(argv):
         wandb_kwargs['id'] = wandb_run_id
         wandb_kwargs['resume'] = 'must'
         print(f'W&B: resuming run id={wandb_run_id}')
+
+    callbacks.append(pl.callbacks.DeviceStatsMonitor(cpu_stats=False))
 
     trainer = pl.Trainer(
         logger=pl.loggers.WandbLogger(**wandb_kwargs),

@@ -36,7 +36,7 @@ BACKBONE_X_CONFIG="${BACKBONE_X_CONFIG:-configs/brave.gin}"
 BACKBONE_Y_CONFIG="${BACKBONE_Y_CONFIG:-configs/brave.gin}"
 CYCLEGAN_CONFIG="${CYCLEGAN_CONFIG:-configs/brave_cyclegan.gin}"
 OUT_PATH="${OUT_PATH:-${BRAVE_RUNS:-${BRAVE_ROOT}/runs}}"
-BATCH="${BATCH:-4}"
+BATCH="${BATCH:-8}"
 WORKERS="${WORKERS:-0}"
 N_SIGNAL="${N_SIGNAL:-131072}"
 MAX_STEPS="${MAX_STEPS:-}"
@@ -142,6 +142,17 @@ if [[ -n "${AUDIO_POLISH_RAMP:-}" ]]; then
   CYCLE_ARGS+=(--override="CycleGANTrainer.audio_polish_ramp_duration=${AUDIO_POLISH_RAMP}")
 fi
 
+# Joint conditional: native Case A/B/C / L_inv lists (decode width = backbone schema).
+# Pass NATIVE_ATTRS_X='' for "no native X attrs"; omit the var to leave CLI default.
+if [[ -n "${NATIVE_ATTRS_X+x}" ]]; then
+  CYCLE_ARGS+=(--native_attrs_x="${NATIVE_ATTRS_X}")
+  echo "NATIVE_ATTRS_X=${NATIVE_ATTRS_X}"
+fi
+if [[ -n "${NATIVE_ATTRS_Y+x}" ]]; then
+  CYCLE_ARGS+=(--native_attrs_y="${NATIVE_ATTRS_Y}")
+  echo "NATIVE_ATTRS_Y=${NATIVE_ATTRS_Y}"
+fi
+
 if [[ -n "${RESUME:-}" ]]; then
   CYCLE_ARGS+=(--resume="${RESUME}")
 fi
@@ -151,6 +162,7 @@ fi
 if [[ -n "${WANDB_RUN_ID}" ]]; then
   CYCLE_ARGS+=(--wandb_run_id="${WANDB_RUN_ID}")
 fi
+
 
 # Gin overrides: OVERRIDE='binding1 binding2' (space-separated).
 if [[ -n "${OVERRIDE:-}" ]]; then

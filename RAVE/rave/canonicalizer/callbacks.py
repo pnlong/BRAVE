@@ -492,6 +492,7 @@ class CycleGANValVizCallback(pl.Callback):
         pl_module.eval()
 
         def _g_xy(wave: torch.Tensor) -> torch.Tensor:
+            # attr_norm=None → CycleGANTrainer._default_attr_norm (Fader-safe).
             y, _, _ = pl_module._forward_g_xy(wave)
             return y
 
