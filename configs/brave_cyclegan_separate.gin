@@ -2,7 +2,7 @@
 # Latent warps: Enc_src → W → Dec_tgt. Waveform warps are shelved.
 # train_cyclegan.py forces LatentCanonicalizer.init_mode="random" here.
 #
-# Usage (latent warps + waveform cycle/audio D — default):
+# Usage (latent warps + audio cycle / audio D — default):
 #   python RAVE/scripts/train_cyclegan.py \
 #     --config configs/brave_cyclegan_separate.gin \
 #     --backbone_x_config configs/brave.gin \
@@ -14,14 +14,17 @@
 #     --canonicalizer_type latent \
 #     --name tap_water_wf_cycle
 #
-# Latent cycle + latent D (AE-aware):
+# Latent cycle + latent D (roundtrip):
 #   --override 'CycleGANTrainer.cycle_domain="latent"'
 #
-# Track A — latent + phase-2 audio polish:
-#   --override 'CycleGANTrainer.cycle_domain="latent" CycleGANTrainer.audio_polish_start_step=100000'
+# Track A — latent + delayed L_audio_cycle (same STFT+RMS):
+#   --override 'CycleGANTrainer.cycle_domain="latent" CycleGANTrainer.audio_cycle_start_step=100000'
 #
-# Track B — waveform + hybrid latent D:
+# Dual-headed D (audio + latent heads):
 #   --override 'CycleGANTrainer.lambda_latent_gan=1.0'
+#
+# Joint cycles (L_audio_cycle + roundtrip L_latent_cycle) + both D heads:
+#   --override 'CycleGANTrainer.cycle_domain="joint" CycleGANTrainer.lambda_latent_gan=1.0'
 #
 # Latent cycle + latent D (direct compose, no warmup / no decode in train):
 #   --override 'CycleGANTrainer.cycle_domain="latent" CycleGANTrainer.latent_cycle_mode="direct"'
@@ -122,9 +125,10 @@ rave.canonicalizer.in_domain_discriminator.InDomainAudioDiscriminator:
 
 rave.canonicalizer.cycle_trainer.CycleGANTrainer:
     shared_backbone = False
-    lambda_cycle = 10.0
-    lambda_gan = 1.0
-    lambda_feature_matching = 0.5
+    # lambda_cycle aliases lambda_audio_cycle; lambda_gan weights the audio D head.
+    lambda_cycle = 10.0  # alias → lambda_audio_cycle
+    lambda_gan = 1.0  # alias → lambda_audio_gan
+    lambda_audio_fm = 0.5  # alias: lambda_feature_matching
     lambda_identity = 0.0
     cycle_stft_weight = 0.9
     cycle_rms_weight = 0.1
@@ -135,11 +139,12 @@ rave.canonicalizer.cycle_trainer.CycleGANTrainer:
     gan_loss_scale = 0.5
     fm_loss_scale = 0.25
     cycle_mode = "both"
-    # Preferred switch (couples cycle loss + discriminator):
-    #   "waveform" — STFT+RMS + audio D (default)
-    #   "latent"   — z L1 + latent D; see latent_cycle_mode
-    cycle_domain = "waveform"
-    latent_cycle_mode = "ae_aware"
+    # Cycle losses (D heads are separate — see lambda_audio_gan / lambda_latent_gan):
+    #   "audio"  — L_audio_cycle STFT+RMS (alias: "waveform")
+    #   "latent" — L_latent_cycle; see latent_cycle_mode
+    #   "joint"  — both cycles (audio + roundtrip latent)
+    cycle_domain = "audio"
+    latent_cycle_mode = "roundtrip"  # alias: "ae_aware"
     # Legacy flags (used only when cycle_domain is unset):
     use_waveform_cycle = True
     use_latent_cycle = False
@@ -150,27 +155,32 @@ rave.canonicalizer.cycle_trainer.CycleGANTrainer:
     disc_lr = 2e-5
     cycle_warmup_duration = %CYCLE_WARMUP_DURATION
     gan_ramp_duration = %CYCLE_GAN_RAMP_DURATION
-    audio_polish_start_step = None
-    audio_polish_ramp_duration = 5000
-    lambda_audio_polish = 10.0
+    # Track A: delay the same L_audio_cycle
+    audio_cycle_start_step = None
+    audio_cycle_ramp_duration = 5000
     update_discriminator_every = 2
     num_skipped_features = 1
     encode_use_mean = True
-    lambda_latent_spread = 0.25
+    # Diversity diagnosed offline (plot_cyclegan_latent_overlap.py); off by default.
+    lambda_spread = 0.0  # alias: lambda_latent_spread
     latent_spread_mode = "var_match"
     latent_spread_scale = 1.0
+    # Dual-headed D_X / D_Y: λ_latent_gan=0 turns latent head off.
     lambda_latent_gan = 0.0
-    lambda_latent_feature_matching = 0.5
+    lambda_latent_fm = 0.5  # alias: lambda_latent_feature_matching
     # Keep Enc/Dec frozen by default. For ablations:
     #   CycleGANTrainer.unfreeze_decoders = True
     #   CycleGANTrainer.unfreeze_encoders = True
     #   CycleGANTrainer.backbone_lr = 1e-5
     # Prefer identity loss when unfreezing (e.g. lambda_identity = 1.0).
-    # Track B hybrid (waveform + latent D):
+    # Dual-headed D (audio + latent):
     #   CycleGANTrainer.lambda_latent_gan = 1.0
-    # Track A phase-2 polish (latent domain):
+    # Joint cycles + both D heads:
+    #   CycleGANTrainer.cycle_domain = "joint"
+    #   CycleGANTrainer.lambda_latent_gan = 1.0
+    # Track A — delayed L_audio_cycle (latent first, then STFT+RMS):
     #   CycleGANTrainer.cycle_domain = "latent"
-    #   CycleGANTrainer.audio_polish_start_step = 100000
+    #   CycleGANTrainer.audio_cycle_start_step = 100000
     unfreeze_encoders = False
     unfreeze_decoders = False
     backbone_lr = 1e-5

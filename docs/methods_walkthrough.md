@@ -112,9 +112,10 @@ damage codecs that already reconstruct each domain.
 
 - **Cycle consistency.** Content must survive a round trip:
   \(x \approx G_{yx}(G_{xy}(x))\) (and the symmetric form in \(y\)). In this
-  repo the cycle can live on waveform (STFT+RMS) or on \(z\)
-  (`cycle_domain`); details are in the CycleGAN README.
-- **Discriminator.** One-way transfers should look like the target domain.
+  repo the cycle can live on audio (STFT+RMS), on \(z\), or **both**
+  (`cycle_domain=audio|latent|joint`); details are in the CycleGAN README.
+- **Discriminator.** Dual-headed \(D_Y\): audio MSD on waveforms and/or latent D
+  on \(W_{xy}(z_x)\) vs \(\mathrm{Enc}_Y(y)\) (`λ_audio_gan` / `λ_latent_gan`).
 
 Cycle alone is incomplete. On a joint codec, identity warps already satisfy
 cycle, so without a discriminator the easy solution is to leave the codes
@@ -201,7 +202,7 @@ c_X^{\mathrm{return}} &\leftarrow c_{\mathrm{true},X}(x)\quad\text{(incl. Case C
 \]
 
 The same form holds for \(Y\to X\to Y\). v1 recon is waveform STFT+RMS
-(`cycle_domain="waveform"`). Re-extracting \(c\) from a fake would mix
+(`cycle_domain="audio"`, alias `"waveform"`). Re-extracting \(c\) from a fake would mix
 attribute error into the cycle signal. Case C attributes are absent from \(Y\),
 so they cannot be recovered from \(y_{\mathrm{fake}}\).
 

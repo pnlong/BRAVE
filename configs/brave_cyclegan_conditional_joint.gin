@@ -15,7 +15,7 @@
 include "brave_cyclegan_joint.gin"
 
 rave.canonicalizer.cycle_trainer.CycleGANTrainer:
-    cycle_domain = "waveform"
+    cycle_domain = "audio"
     lambda_identity = 0.5
     lambda_inv = 1.0
     lambda_adv_cls = 1.0

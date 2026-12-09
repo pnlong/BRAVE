@@ -498,9 +498,7 @@ def main():
         # Always pass explicit GPU ids as a list — devices=0 means "zero GPUs" to PL.
         devices = args.gpu
         if len(args.gpu) > 1:
-            from pytorch_lightning.strategies import DDPStrategy
-
-            strategy = DDPStrategy(find_unused_parameters=True)
+            strategy = rave.core.ddp_strategy(find_unused_parameters=True)
             print(
                 f"Multi-GPU DDP (find_unused_parameters=True): {len(args.gpu)} devices, "
                 f"per-GPU batch={args.batch}, global batch≈{args.batch * len(args.gpu)}, "

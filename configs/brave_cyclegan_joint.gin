@@ -1,5 +1,6 @@
 # Approach 3 — joint-embedding CycleGAN (shared frozen BRAVE on X∪Y).
 # Within-space warps: Enc → W → Dec on one backbone. Identity residual init.
+# Matched to brave_cyclegan_best.gin elsewhere: 2-layer MLP warps, 400k steps.
 # Still uses two unpaired LMDBs (db_path_x / db_path_y) for cycle batches.
 #
 # Phase 0: train one plain BRAVE with stratified dual LMDB
@@ -19,8 +20,14 @@
 
 include "brave_cyclegan_separate.gin"
 
+# Match brave_cyclegan_best.gin schedule + warp depth (fair vs separate).
+CYCLE_MAX_STEPS = 400000
+CYCLE_GAN_PHASE_DURATION = 345000
+
 rave.canonicalizer.latent_canonicalizer.LatentCanonicalizer:
     init_mode = "identity"
+    n_layers = 2
+    hidden_size = %LATENT_SIZE
 
 rave.canonicalizer.cycle_trainer.CycleGANTrainer:
     shared_backbone = True

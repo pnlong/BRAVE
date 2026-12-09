@@ -34,6 +34,34 @@ from .losses import (
 )
 
 
+def normalize_cycle_domain(cycle_domain: Optional[str]) -> Optional[str]:
+    """Map aliases to canonical ``audio`` | ``latent`` | ``joint``."""
+    if cycle_domain is None:
+        return None
+    key = str(cycle_domain).strip().lower()
+    if key == "waveform":
+        return "audio"
+    if key in ("audio", "latent", "joint"):
+        return key
+    raise ValueError(
+        "cycle_domain must be audio|latent|joint (alias: waveform→audio), "
+        f"got {cycle_domain!r}"
+    )
+
+
+def normalize_latent_cycle_mode(mode: str) -> str:
+    """Map aliases to canonical ``roundtrip`` | ``direct``."""
+    key = str(mode).strip().lower()
+    if key in ("ae_aware", "roundtrip"):
+        return "roundtrip"
+    if key == "direct":
+        return "direct"
+    raise ValueError(
+        "latent_cycle_mode must be roundtrip|direct (alias: ae_aware→roundtrip), "
+        f"got {mode!r}"
+    )
+
+
 @gin.configurable
 class CycleGANTrainer(pl.LightningModule):
     """
@@ -44,16 +72,22 @@ class CycleGANTrainer(pl.LightningModule):
     embedding), both domains share one frozen AE and warps are within-space.
     Waveform warps are shelved for new runs.
 
-    ``cycle_domain`` (preferred) couples cycle loss and primary discriminator:
-    - ``"waveform"``: STFT+RMS cycle + audio D; set ``lambda_latent_gan>0`` for
-      hybrid latent D (Track B, same ``gan_factor`` ramp)
-    - ``"latent"``: z L1 cycle + latent D; ``latent_cycle_mode`` is
-      ``"ae_aware"`` (Dec+re-Enc in the cycle) or ``"direct"`` (compose warps
-      only, no decode in train, warmup forced to 0). Optional phase-2 audio
-      polish via ``audio_polish_start_step`` (Track A).
+    ``cycle_domain`` selects **cycle losses** (critics are separate dual heads):
+    - ``"audio"`` (alias ``"waveform"``): STFT+RMS ``L_audio_cycle``
+    - ``"latent"``: ``L_latent_cycle``; ``latent_cycle_mode`` is ``"roundtrip"``
+      (alias ``"ae_aware"``: Dec+re-Enc) or ``"direct"`` (compose warps only,
+      no decode in train, warmup forced to 0). Track A: delay the **same**
+      ``L_audio_cycle`` with ``audio_cycle_start_step``.
+    - ``"joint"``: both ``L_audio_cycle`` and roundtrip ``L_latent_cycle``
+
+    ``D_X`` / ``D_Y`` are dual-headed (audio MSD + latent D). Enable either head
+    with ``lambda_audio_gan`` / ``lambda_latent_gan`` (0 = off) or
+    ``use_audio_disc`` / ``use_latent_disc``. Same ``gan_factor`` ramp.
+    Feature-matching: ``lambda_audio_fm`` / ``lambda_latent_fm``.
+    Latent spread: ``lambda_spread`` (alias ``lambda_latent_spread``).
 
     Legacy ``use_waveform_cycle`` / ``use_latent_cycle`` still apply when
-    ``cycle_domain`` is unset (audio D always).
+    ``cycle_domain`` is unset (audio D head by default).
     """
 
     automatic_optimization = False
@@ -70,12 +104,15 @@ class CycleGANTrainer(pl.LightningModule):
         disc_latent_x: Optional[nn.Module] = None,
         disc_latent_y: Optional[nn.Module] = None,
         lambda_cycle: float = 10.0,
+        lambda_audio_cycle: Optional[float] = None,
         lambda_gan: float = 1.0,
+        lambda_audio_gan: Optional[float] = None,
         lambda_feature_matching: float = 0.5,
+        lambda_audio_fm: Optional[float] = None,
         lambda_latent_gan: float = 0.0,
         lambda_latent_feature_matching: float = 0.5,
+        lambda_latent_fm: Optional[float] = None,
         lambda_identity: float = 0.0,
-        lambda_audio_polish: float = 10.0,
         cycle_stft_weight: float = 0.9,
         cycle_rms_weight: float = 0.1,
         stft_loss_scale: float = 45.0,
@@ -89,9 +126,11 @@ class CycleGANTrainer(pl.LightningModule):
         loss_scale_min: float = 1e-3,
         cycle_mode: str = "both",
         cycle_domain: Optional[str] = None,
-        latent_cycle_mode: str = "ae_aware",
+        latent_cycle_mode: str = "roundtrip",
         use_waveform_cycle: bool = True,
         use_latent_cycle: bool = False,
+        use_audio_disc: Optional[bool] = None,
+        use_latent_disc: Optional[bool] = None,
         lambda_latent_cycle: float = 10.0,
         latent_cycle_loss_scale: float = 1.0,
         gan_loss: str = "hinge",
@@ -99,12 +138,13 @@ class CycleGANTrainer(pl.LightningModule):
         disc_lr: float = 2e-5,
         cycle_warmup_duration: int = 50000,
         gan_ramp_duration: int = 5000,
-        audio_polish_start_step: Optional[int] = None,
-        audio_polish_ramp_duration: int = 5000,
+        audio_cycle_start_step: Optional[int] = None,
+        audio_cycle_ramp_duration: int = 5000,
         update_discriminator_every: int = 2,
         num_skipped_features: int = 1,
         encode_use_mean: bool = True,
-        lambda_latent_spread: float = 0.25,
+        lambda_spread: Optional[float] = None,
+        lambda_latent_spread: float = 0.25,  # alias → lambda_spread
         latent_spread_mode: str = "var_match",
         latent_spread_scale: float = 1.0,
         latent_spread_use_ema_ref: bool = True,
@@ -127,37 +167,40 @@ class CycleGANTrainer(pl.LightningModule):
             raise ValueError("canonicalizer_type must be waveform or latent")
         if cycle_mode not in ("stft", "rms", "both"):
             raise ValueError("cycle_mode must be stft, rms, or both")
-        if latent_cycle_mode not in ("ae_aware", "direct"):
-            raise ValueError("latent_cycle_mode must be ae_aware or direct")
 
         self.shared_backbone = bool(shared_backbone)
+        latent_cycle_mode = normalize_latent_cycle_mode(latent_cycle_mode)
+        cycle_domain = normalize_cycle_domain(cycle_domain)
+
+        if lambda_audio_cycle is None:
+            lambda_audio_cycle = float(lambda_cycle)
+        else:
+            lambda_audio_cycle = float(lambda_audio_cycle)
 
         if cycle_domain is not None:
-            if cycle_domain not in ("waveform", "latent"):
-                raise ValueError("cycle_domain must be waveform or latent")
-            if cycle_domain == "latent" and canonicalizer_type != "latent":
+            if cycle_domain in ("latent", "joint") and canonicalizer_type != "latent":
                 raise ValueError(
-                    "cycle_domain='latent' requires canonicalizer_type='latent'"
+                    f"cycle_domain={cycle_domain!r} requires canonicalizer_type='latent'"
                 )
             self.cycle_domain = cycle_domain
-            self.gan_domain = "latent" if cycle_domain == "latent" else "audio"
             self.latent_cycle_mode = latent_cycle_mode
-            self.use_waveform_cycle = cycle_domain == "waveform"
-            self.use_ae_aware_cycle = (
-                cycle_domain == "latent" and latent_cycle_mode == "ae_aware"
+            self.use_audio_cycle = cycle_domain in ("audio", "joint")
+            self.use_latent_cycle_roundtrip = (
+                cycle_domain == "joint"
+                or (cycle_domain == "latent" and latent_cycle_mode == "roundtrip")
             )
-            self.use_latent_cycle = (
+            self.use_latent_cycle_direct = (
                 cycle_domain == "latent" and latent_cycle_mode == "direct"
             )
-            if self.use_latent_cycle:
+            if self.use_latent_cycle_direct:
                 cycle_warmup_duration = 0
         else:
             self.cycle_domain = None
-            self.gan_domain = "audio"
             self.latent_cycle_mode = latent_cycle_mode
-            self.use_waveform_cycle = use_waveform_cycle
-            self.use_ae_aware_cycle = False
-            self.use_latent_cycle = use_latent_cycle
+            self.use_audio_cycle = bool(use_waveform_cycle)
+            # Legacy unset path: direct latent cycle only (no roundtrip).
+            self.use_latent_cycle_roundtrip = False
+            self.use_latent_cycle_direct = bool(use_latent_cycle)
             if use_latent_cycle and canonicalizer_type != "latent":
                 raise ValueError(
                     "use_latent_cycle=True requires canonicalizer_type='latent' "
@@ -168,6 +211,52 @@ class CycleGANTrainer(pl.LightningModule):
                     "at least one of use_waveform_cycle / use_latent_cycle must "
                     "be True when cycle_domain is unset"
                 )
+
+        # Compat aliases (old names used throughout the file / tests / gin).
+        self.use_waveform_cycle = self.use_audio_cycle
+        self.use_ae_aware_cycle = self.use_latent_cycle_roundtrip
+        self.use_latent_cycle = self.use_latent_cycle_direct
+
+        # Dual-headed D defaults by cycle_domain.
+        if lambda_audio_gan is None:
+            if cycle_domain == "latent":
+                lambda_audio_gan = 0.0
+            else:
+                lambda_audio_gan = float(lambda_gan)
+        else:
+            lambda_audio_gan = float(lambda_audio_gan)
+        lambda_latent_gan = float(lambda_latent_gan)
+        if cycle_domain == "latent" and lambda_latent_gan <= 0.0:
+            # Historical: primary λ_gan weighted the (only) latent D.
+            lambda_latent_gan = float(lambda_gan)
+        if cycle_domain == "joint" and lambda_latent_gan <= 0.0:
+            lambda_latent_gan = 1.0
+
+        if use_audio_disc is None:
+            if cycle_domain == "latent":
+                use_audio_disc = lambda_audio_gan > 0.0
+            elif cycle_domain == "joint":
+                use_audio_disc = True
+            else:
+                # audio domain or legacy unset
+                use_audio_disc = True
+        if use_latent_disc is None:
+            if cycle_domain == "latent":
+                use_latent_disc = True
+            elif cycle_domain == "joint":
+                use_latent_disc = True
+            else:
+                use_latent_disc = lambda_latent_gan > 0.0 and canonicalizer_type == "latent"
+
+        self.use_audio_disc = bool(use_audio_disc)
+        self.use_latent_disc = bool(use_latent_disc)
+        if self.use_latent_disc and canonicalizer_type != "latent":
+            raise ValueError("use_latent_disc=True requires canonicalizer_type='latent'")
+        if not self.use_audio_disc and not self.use_latent_disc:
+            raise ValueError("at least one of use_audio_disc / use_latent_disc must be True")
+
+        # Derived compat: "primary" domain for identity / val logging.
+        self.gan_domain = "audio" if self.use_audio_disc else "latent"
 
         self.backbone_x = backbone_x
         self.backbone_y = backbone_y
@@ -191,12 +280,10 @@ class CycleGANTrainer(pl.LightningModule):
                 for p in lat_dis.parameters():
                     p.requires_grad = False
 
+        # Audio heads of D_X / D_Y (always waveform MSD when instantiated from type).
         for disc, name in ((disc_x, "disc_x"), (disc_y, "disc_y")):
             if disc is not None and isinstance(disc, type):
-                if self.gan_domain == "latent":
-                    disc = disc(latent_size=backbone_x.latent_size)
-                else:
-                    disc = disc(n_channels=backbone_x.n_channels)
+                disc = disc(n_channels=backbone_x.n_channels)
             setattr(self, name, disc)
 
         for disc, name, size_bb in (
@@ -207,13 +294,32 @@ class CycleGANTrainer(pl.LightningModule):
                 disc = disc(latent_size=size_bb.latent_size)
             setattr(self, name, disc)
 
-        self.lambda_cycle = lambda_cycle
-        self.lambda_gan = lambda_gan
-        self.lambda_feature_matching = lambda_feature_matching
+        # Legacy latent-only: disc_x/y held latent D. Migrate into latent heads.
+        if (
+            self.use_latent_disc
+            and not self.use_audio_disc
+            and self.disc_latent_x is None
+            and self.disc_x is not None
+        ):
+            self.disc_latent_x = self.disc_x
+            self.disc_latent_y = self.disc_y
+            self.disc_x = None
+            self.disc_y = None
+
+        self.lambda_audio_cycle = float(lambda_audio_cycle)
+        self.lambda_cycle = self.lambda_audio_cycle  # gin / log alias
+        self.lambda_gan = float(lambda_gan)
+        self.lambda_audio_gan = float(lambda_audio_gan)
+        if lambda_audio_fm is None:
+            lambda_audio_fm = float(lambda_feature_matching)
+        self.lambda_audio_fm = float(lambda_audio_fm)
+        self.lambda_feature_matching = self.lambda_audio_fm  # alias
         self.lambda_latent_gan = float(lambda_latent_gan)
-        self.lambda_latent_feature_matching = float(lambda_latent_feature_matching)
+        if lambda_latent_fm is None:
+            lambda_latent_fm = float(lambda_latent_feature_matching)
+        self.lambda_latent_fm = float(lambda_latent_fm)
+        self.lambda_latent_feature_matching = self.lambda_latent_fm  # alias
         self.lambda_identity = lambda_identity
-        self.lambda_audio_polish = float(lambda_audio_polish)
         self.cycle_stft_weight = cycle_stft_weight
         self.cycle_rms_weight = cycle_rms_weight
         self.stft_loss_scale = stft_loss_scale
@@ -237,17 +343,21 @@ class CycleGANTrainer(pl.LightningModule):
         self.gan_ramp_duration = gan_ramp_duration
         self.gan_factor = 0.0
         self.cycle_warmed_up = False
-        if audio_polish_start_step is not None and int(audio_polish_start_step) < 0:
-            audio_polish_start_step = None
-        self.audio_polish_start_step = (
-            None if audio_polish_start_step is None else int(audio_polish_start_step)
+        # Track A: delay the same L_audio_cycle via audio_cycle_factor.
+        if audio_cycle_start_step is not None and int(audio_cycle_start_step) < 0:
+            audio_cycle_start_step = None
+        self.audio_cycle_start_step = (
+            None if audio_cycle_start_step is None else int(audio_cycle_start_step)
         )
-        self.audio_polish_ramp_duration = int(audio_polish_ramp_duration)
-        self.audio_polish_factor = 0.0
+        self.audio_cycle_ramp_duration = int(audio_cycle_ramp_duration)
+        self.audio_cycle_factor = 1.0 if self.use_audio_cycle else 0.0
         self.update_discriminator_every = update_discriminator_every
         self.num_skipped_features = num_skipped_features
         self.encode_use_mean = encode_use_mean
-        self.lambda_latent_spread = lambda_latent_spread
+        if lambda_spread is None:
+            lambda_spread = float(lambda_latent_spread)
+        self.lambda_spread = float(lambda_spread)
+        self.lambda_latent_spread = self.lambda_spread  # alias
         if latent_spread_mode not in ("var_match", "var_floor"):
             raise ValueError("latent_spread_mode must be var_match or var_floor")
         self.latent_spread_fn = resolve_latent_spread_loss(latent_spread_mode)
@@ -258,25 +368,20 @@ class CycleGANTrainer(pl.LightningModule):
         self.latent_var_ref_x: Optional[torch.Tensor] = None
         self.latent_var_ref_y: Optional[torch.Tensor] = None
         self.spread_active = (
-            canonicalizer_type == "latent" and self.lambda_latent_spread > 0.0
+            canonicalizer_type == "latent" and self.lambda_spread > 0.0
         )
-        # Hybrid latent D only on waveform/audio primary GAN (Track B).
-        self.hybrid_latent_gan = (
-            self.gan_domain == "audio"
-            and self.lambda_latent_gan > 0.0
-            and canonicalizer_type == "latent"
-            and self.disc_latent_x is not None
-            and self.disc_latent_y is not None
-        )
-        if (
-            self.lambda_latent_gan > 0.0
-            and self.gan_domain == "audio"
-            and canonicalizer_type == "latent"
-            and not self.hybrid_latent_gan
+        # Both D heads on ⇒ former Track B "hybrid".
+        self.hybrid_latent_gan = self.use_audio_disc and self.use_latent_disc
+        if self.use_audio_disc and (self.disc_x is None or self.disc_y is None):
+            raise ValueError(
+                "use_audio_disc=True requires disc_x and disc_y (audio heads of D)"
+            )
+        if self.use_latent_disc and (
+            self.disc_latent_x is None or self.disc_latent_y is None
         ):
             raise ValueError(
-                "lambda_latent_gan>0 requires disc_latent_x and disc_latent_y "
-                "(waveform hybrid Track B)"
+                "use_latent_disc=True requires disc_latent_x and disc_latent_y "
+                "(latent heads of D)"
             )
         self.unfreeze_encoders = unfreeze_encoders
         self.unfreeze_decoders = unfreeze_decoders
@@ -298,8 +403,9 @@ class CycleGANTrainer(pl.LightningModule):
         return (self.backbone_x, self.backbone_y)
 
     @property
-    def audio_polish_active(self) -> bool:
-        return self.audio_polish_start_step is not None
+    def audio_cycle_delayed(self) -> bool:
+        """Track A: latent cycles first, then ramp the same L_audio_cycle."""
+        return self.audio_cycle_start_step is not None
 
     @property
     def warmup(self) -> int:
@@ -468,21 +574,21 @@ class CycleGANTrainer(pl.LightningModule):
     def _needs_train_decode(self) -> bool:
         if self.canonicalizer_type == "waveform":
             return True
-        if self.use_ae_aware_cycle or self.use_waveform_cycle:
+        if self.use_latent_cycle_roundtrip or self.use_audio_cycle:
             return True
-        if self.gan_domain == "audio":
+        if self.use_audio_disc:
             return True
-        # Track A phase-2 polish needs decoded cycles for STFT/RMS.
-        if self.audio_polish_factor > 0.0:
+        # Track A delayed L_audio_cycle needs decoded cycles for STFT/RMS.
+        if self.audio_cycle_factor > 0.0:
             return True
         return False
 
     def _needs_waveform_roundtrip(self) -> bool:
-        """Full G_yx(G_xy(·)) path (vs latent-only compose) for cycle/polish."""
+        """Full G_yx(G_xy(·)) path (vs latent-only compose) for cycle."""
         return (
-            self.use_ae_aware_cycle
-            or self.use_waveform_cycle
-            or self.audio_polish_factor > 0.0
+            self.use_latent_cycle_roundtrip
+            or self.use_audio_cycle
+            or self.audio_cycle_factor > 0.0
         )
 
     def _forward_g_xy(
@@ -793,9 +899,9 @@ class CycleGANTrainer(pl.LightningModule):
                         self.backbone_x, z_direct, attr_norm=c_x_ret.attr_norm)
                     x_cycle = self._align_waveforms(x_samples, x_cycle)
                     z_x_cycle_ae = z_direct
-                if self.use_ae_aware_cycle:
+                if self.use_latent_cycle_roundtrip:
                     z_x_cycle = z_x_cycle_ae
-                elif self.use_latent_cycle:
+                elif self.use_latent_cycle_direct:
                     z_x_cycle = self._apply_warp(self.warp_yx, z_xy)
                 else:
                     z_x_cycle = z_x[:0]
@@ -875,9 +981,9 @@ class CycleGANTrainer(pl.LightningModule):
                         self.backbone_y, z_direct, attr_norm=c_y_ret.attr_norm)
                     y_cycle = self._align_waveforms(y_samples, y_cycle)
                     z_y_cycle_ae = z_direct
-                if self.use_ae_aware_cycle:
+                if self.use_latent_cycle_roundtrip:
                     z_y_cycle = z_y_cycle_ae
-                elif self.use_latent_cycle:
+                elif self.use_latent_cycle_direct:
                     z_y_cycle = self._apply_warp(self.warp_xy, z_yx)
                 else:
                     z_y_cycle = z_y[:0]
@@ -933,7 +1039,7 @@ class CycleGANTrainer(pl.LightningModule):
         enabled: Optional[bool] = None,
     ) -> torch.Tensor:
         if enabled is None:
-            enabled = self.use_waveform_cycle or self.audio_polish_factor > 0.0
+            enabled = self.use_audio_cycle or self.audio_cycle_factor > 0.0
         if not enabled:
             return torch.tensor(0.0, device=self.device)
         stft, rms = self._cycle_loss(
@@ -941,13 +1047,14 @@ class CycleGANTrainer(pl.LightningModule):
         return self._weighted_cycle(stft, rms)
 
     def _waveform_cycle_weight(self) -> float:
-        """Effective λ for waveform STFT+RMS (waveform domain and/or polish)."""
-        weight = 0.0
-        if self.use_waveform_cycle:
-            weight += self.lambda_cycle
-        if self.audio_polish_factor > 0.0:
-            weight += self.audio_polish_factor * self.lambda_audio_polish
-        return weight
+        """Effective weight for the single STFT+RMS term ``L_audio_cycle``.
+
+        Audio/joint: ``λ_audio_cycle`` from the start.
+        Track A (latent + ``audio_cycle_start_step``): ``λ_audio_cycle × audio_cycle_factor``.
+        """
+        if self.use_audio_cycle:
+            return self.lambda_audio_cycle
+        return self.lambda_audio_cycle * float(self.audio_cycle_factor)
 
     def _identity_losses(
         self,
@@ -959,7 +1066,12 @@ class CycleGANTrainer(pl.LightningModule):
         if self.lambda_identity <= 0.0:
             return zero
 
-        if self.gan_domain == "latent" and self.canonicalizer_type == "latent":
+        # Latent-only critics: identity in z-space. Otherwise audio identity.
+        if (
+            self.use_latent_disc
+            and not self.use_audio_disc
+            and self.canonicalizer_type == "latent"
+        ):
             loss = zero
             if y_mask.any() and fwd["z_y"].numel():
                 z_y_via_x, _ = self._encode_latent(self.backbone_x, fwd["y"])
@@ -1013,16 +1125,11 @@ class CycleGANTrainer(pl.LightningModule):
         List[List[torch.Tensor]],
         List[List[torch.Tensor]],
     ]:
-        if self.gan_domain == "latent":
-            feat_real_y, feat_fake_y = self._disc_features(
-                self.disc_y, fwd["z_y"], fwd["z_xy"], detach=detach)
-            feat_real_x, feat_fake_x = self._disc_features(
-                self.disc_x, fwd["z_x"], fwd["z_yx"], detach=detach)
-        else:
-            feat_real_y, feat_fake_y = self._disc_features(
-                self.disc_y, fwd["y"], fwd["y_fake"], detach=detach)
-            feat_real_x, feat_fake_x = self._disc_features(
-                self.disc_x, fwd["x"], fwd["x_fake"], detach=detach)
+        """Audio heads of D_Y / D_X: real waveform vs fake transfer."""
+        feat_real_y, feat_fake_y = self._disc_features(
+            self.disc_y, fwd["y"], fwd["y_fake"], detach=detach)
+        feat_real_x, feat_fake_x = self._disc_features(
+            self.disc_x, fwd["x"], fwd["x_fake"], detach=detach)
         return feat_real_y, feat_fake_y, feat_real_x, feat_fake_x
 
     def _latent_gan_pairs(
@@ -1036,7 +1143,7 @@ class CycleGANTrainer(pl.LightningModule):
         List[List[torch.Tensor]],
         List[List[torch.Tensor]],
     ]:
-        """Hybrid Track B: latent D on post-warp z vs in-domain Enc(z)."""
+        """Latent heads of D_Y / D_X: Enc(real) vs post-warp z."""
         feat_real_y, feat_fake_y = self._disc_features(
             self.disc_latent_y, fwd["z_y"], fwd["z_xy"], detach=detach)
         feat_real_x, feat_fake_x = self._disc_features(
@@ -1235,7 +1342,7 @@ class CycleGANTrainer(pl.LightningModule):
             "spread": None,
         }
 
-        wave_for_cal = self.use_waveform_cycle or self.audio_polish_active
+        wave_for_cal = self.use_audio_cycle or self.audio_cycle_delayed
         if x_mask.any():
             if wave_for_cal and fwd["x_cycle"].numel():
                 stft, rms = self._cycle_loss(
@@ -1266,7 +1373,13 @@ class CycleGANTrainer(pl.LightningModule):
                 out["latent_cycle_y"] = float(
                     self._latent_cycle_loss(fwd["z_y"], fwd["z_y_cycle"]).detach().cpu())
 
-        if include_adversarial and self.disc_y is not None and x_mask.any() and y_mask.any():
+        if (
+            include_adversarial
+            and self.use_audio_disc
+            and self.disc_y is not None
+            and x_mask.any()
+            and y_mask.any()
+        ):
             feat_real_y, feat_fake_y, feat_real_x, feat_fake_x = self._gan_pairs(
                 fwd, detach=True)
             out["gan_y"] = float(audio_gan_g(feat_fake_y, self.gan_loss_fn).detach().cpu())
@@ -1280,7 +1393,7 @@ class CycleGANTrainer(pl.LightningModule):
 
         if (
             include_adversarial
-            and self.hybrid_latent_gan
+            and self.use_latent_disc
             and x_mask.any()
             and y_mask.any()
         ):
@@ -1415,17 +1528,21 @@ class CycleGANTrainer(pl.LightningModule):
         self.log("cycle/cycle_y_norm", loss_cycle_y, batch_size=batch_size)
         self.log("cycle/gan_factor", float(self.gan_factor), batch_size=batch_size)
         self.log(
-            "cycle/audio_polish_factor",
-            float(self.audio_polish_factor),
+            "cycle/audio_cycle_factor",
+            float(self.audio_cycle_factor),
             batch_size=batch_size,
         )
         self.log("cycle/cycle_warmed_up", float(self.cycle_warmed_up), batch_size=batch_size)
+        if self.use_audio_cycle or self.audio_cycle_factor > 0.0:
+            self.log("cycle/audio_cycle_norm", loss_cycle, batch_size=batch_size)
         if self._latent_cycle_active:
             self.log("cycle/latent_cycle_norm", loss_latent_cycle, batch_size=batch_size)
         if self.gan_factor > 0.0:
-            self.log("cycle/adv_norm", loss_adv, batch_size=batch_size)
-            self.log("cycle/fm_norm", loss_fm, batch_size=batch_size)
-            if self.hybrid_latent_gan:
+            if self.use_audio_disc:
+                self.log("cycle/adv_norm", loss_adv, batch_size=batch_size)
+                self.log("cycle/audio_fm_norm", loss_fm, batch_size=batch_size)
+                self.log("cycle/fm_norm", loss_fm, batch_size=batch_size)  # alias
+            if self.use_latent_disc:
                 self.log("cycle/latent_adv_norm", loss_latent_adv, batch_size=batch_size)
                 self.log("cycle/latent_fm_norm", loss_latent_fm, batch_size=batch_size)
         if log_disc:
@@ -1513,7 +1630,8 @@ class CycleGANTrainer(pl.LightningModule):
 
         has_both = x_mask.any() and y_mask.any()
         gan_active = self.gan_factor > 0.0 and has_both
-        hybrid_active = gan_active and self.hybrid_latent_gan
+        audio_disc_active = gan_active and self.use_audio_disc
+        latent_disc_active = gan_active and self.use_latent_disc
         is_disc_step = (
             gan_active
             and disc_opt is not None
@@ -1521,19 +1639,20 @@ class CycleGANTrainer(pl.LightningModule):
         )
 
         if is_disc_step:
-            feat_real_y, feat_fake_y, feat_real_x, feat_fake_x = self._gan_pairs(
-                fwd, detach=True)
-            loss_d = (
-                audio_gan_d(feat_real_y, feat_fake_y, self.gan_loss_fn)
-                + audio_gan_d(feat_real_x, feat_fake_x, self.gan_loss_fn)
-            )
-            loss_d = loss_d + self.lambda_d_cls * (
-                self._acgan_d_class_loss(
-                    self.disc_y, feat_real_y, fwd.get("attr_cls_y_true"))
-                + self._acgan_d_class_loss(
-                    self.disc_x, feat_real_x, fwd.get("attr_cls_x_true"))
-            )
-            if hybrid_active:
+            if audio_disc_active:
+                feat_real_y, feat_fake_y, feat_real_x, feat_fake_x = self._gan_pairs(
+                    fwd, detach=True)
+                loss_d = (
+                    audio_gan_d(feat_real_y, feat_fake_y, self.gan_loss_fn)
+                    + audio_gan_d(feat_real_x, feat_fake_x, self.gan_loss_fn)
+                )
+                loss_d = loss_d + self.lambda_d_cls * (
+                    self._acgan_d_class_loss(
+                        self.disc_y, feat_real_y, fwd.get("attr_cls_y_true"))
+                    + self._acgan_d_class_loss(
+                        self.disc_x, feat_real_x, fwd.get("attr_cls_x_true"))
+                )
+            if latent_disc_active:
                 lr_y, lf_y, lr_x, lf_x = self._latent_gan_pairs(fwd, detach=True)
                 loss_d = loss_d + (
                     audio_gan_d(lr_y, lf_y, self.gan_loss_fn)
@@ -1559,7 +1678,7 @@ class CycleGANTrainer(pl.LightningModule):
             )
             return loss_d
 
-        if gan_active:
+        if audio_disc_active:
             feat_real_y, feat_fake_y, feat_real_x, feat_fake_x = self._gan_pairs(
                 fwd, detach=False)
             loss_gan_y = audio_gan_g(feat_fake_y, self.gan_loss_fn)
@@ -1586,7 +1705,7 @@ class CycleGANTrainer(pl.LightningModule):
                     self.disc_x, feat_fake_x, fwd.get("attr_cls_x_fwd"))
             )
 
-        if hybrid_active:
+        if latent_disc_active:
             lr_y, lf_y, lr_x, lf_x = self._latent_gan_pairs(fwd, detach=False)
             loss_latent_adv = normalize_loss(
                 audio_gan_g(lf_y, self.gan_loss_fn)
@@ -1619,14 +1738,14 @@ class CycleGANTrainer(pl.LightningModule):
         loss = (
             wave_lambda * loss_cycle
             + self.lambda_latent_cycle * loss_latent_cycle
-            + self.gan_factor * self.lambda_gan * loss_adv
-            + self.gan_factor * self.lambda_feature_matching * loss_fm
+            + self.gan_factor * self.lambda_audio_gan * loss_adv
+            + self.gan_factor * self.lambda_audio_fm * loss_fm
             + self.gan_factor * self.lambda_adv_cls * loss_adv_cls
             + self.gan_factor * self.lambda_latent_gan * loss_latent_adv
-            + self.gan_factor * self.lambda_latent_feature_matching * loss_latent_fm
+            + self.gan_factor * self.lambda_latent_fm * loss_latent_fm
             + self.inv_factor * self.lambda_inv * loss_inv
             + self.lambda_identity * loss_identity
-            + self.spread_factor * self.lambda_latent_spread * loss_spread
+            + self.spread_factor * self.lambda_spread * loss_spread
         )
         if self.gan_factor > 0.0 and self.conditional_active:
             self.log("cycle/adv_cls", loss_adv_cls, batch_size=batch_size)
@@ -1669,7 +1788,7 @@ class CycleGANTrainer(pl.LightningModule):
                 x_raw, x_mask, y_mask, decode=True, attr_raw=attr_raw)
 
             if x_mask.any():
-                if (self.use_waveform_cycle or self.audio_polish_active) and fwd[
+                if (self.use_audio_cycle or self.audio_cycle_delayed) and fwd[
                     "x_cycle"
                 ].numel():
                     self.log(
@@ -1702,22 +1821,21 @@ class CycleGANTrainer(pl.LightningModule):
                         sync_dist=True,
                         batch_size=batch_size,
                     )
-                if self.disc_y is not None and (
-                    fwd["z_xy"].shape[0] > 0 if self.gan_domain == "latent"
-                    else fwd["y_fake"].shape[0] > 0
+                if (
+                    self.use_audio_disc
+                    and self.disc_y is not None
+                    and fwd["y_fake"].shape[0] > 0
                 ):
-                    feat_fake = self.disc_y(
-                        fwd["z_xy"] if self.gan_domain == "latent" else fwd["y_fake"])
                     self.log(
                         "val/disc_y_fake",
-                        mean_fake_logit(feat_fake),
+                        mean_fake_logit(self.disc_y(fwd["y_fake"])),
                         on_step=False,
                         on_epoch=True,
                         sync_dist=True,
                         batch_size=batch_size,
                     )
                 if (
-                    self.hybrid_latent_gan
+                    self.use_latent_disc
                     and self.disc_latent_y is not None
                     and fwd["z_xy"].shape[0] > 0
                 ):
@@ -1731,7 +1849,7 @@ class CycleGANTrainer(pl.LightningModule):
                     )
 
             if y_mask.any():
-                if (self.use_waveform_cycle or self.audio_polish_active) and fwd[
+                if (self.use_audio_cycle or self.audio_cycle_delayed) and fwd[
                     "y_cycle"
                 ].numel():
                     self.log(
@@ -1764,22 +1882,21 @@ class CycleGANTrainer(pl.LightningModule):
                         sync_dist=True,
                         batch_size=batch_size,
                     )
-                if self.disc_x is not None and (
-                    fwd["z_yx"].shape[0] > 0 if self.gan_domain == "latent"
-                    else fwd["x_fake"].shape[0] > 0
+                if (
+                    self.use_audio_disc
+                    and self.disc_x is not None
+                    and fwd["x_fake"].shape[0] > 0
                 ):
-                    feat_fake = self.disc_x(
-                        fwd["z_yx"] if self.gan_domain == "latent" else fwd["x_fake"])
                     self.log(
                         "val/disc_x_fake",
-                        mean_fake_logit(feat_fake),
+                        mean_fake_logit(self.disc_x(fwd["x_fake"])),
                         on_step=False,
                         on_epoch=True,
                         sync_dist=True,
                         batch_size=batch_size,
                     )
                 if (
-                    self.hybrid_latent_gan
+                    self.use_latent_disc
                     and self.disc_latent_x is not None
                     and fwd["z_yx"].shape[0] > 0
                 ):

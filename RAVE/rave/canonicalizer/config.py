@@ -259,7 +259,7 @@ class CycleGANManifest:
     latent_n_layers: int = 1
     latent_hidden_size: Optional[int] = None
     cycle_domain: Optional[str] = None
-    latent_cycle_mode: str = "ae_aware"
+    latent_cycle_mode: str = "roundtrip"
     init_mode: str = "identity"
     # "separate" = Approach 2 dual codecs; "joint" = Approach 3 shared AE
     geometry: str = "separate"
@@ -328,8 +328,22 @@ class CycleGANManifest:
             backbone_kind=data.get("backbone_kind", "RAVE"),
             latent_n_layers=int(data.get("latent_n_layers", 1)),
             latent_hidden_size=int(hidden) if hidden is not None else None,
-            cycle_domain=data.get("cycle_domain"),
-            latent_cycle_mode=str(data.get("latent_cycle_mode", "ae_aware")),
+            cycle_domain=(
+                None
+                if data.get("cycle_domain") is None
+                else (
+                    "audio"
+                    if str(data.get("cycle_domain")) == "waveform"
+                    else str(data.get("cycle_domain"))
+                )
+            ),
+            latent_cycle_mode=(
+                "roundtrip"
+                if str(data.get("latent_cycle_mode", "roundtrip")) in (
+                    "ae_aware", "roundtrip", "",
+                )
+                else str(data.get("latent_cycle_mode", "roundtrip"))
+            ),
             init_mode=str(data.get("init_mode", "identity")),
             geometry=geometry,
             shared_backbone=shared or geometry == "joint",

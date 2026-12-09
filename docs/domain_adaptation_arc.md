@@ -58,7 +58,7 @@ Train **one** BRAVE on both domains (stratified dual-LMDB: `--db_path_x` + `--db
 Config: [`configs/brave_cyclegan_joint.gin`](../configs/brave_cyclegan_joint.gin). Identity residual init; identity loss is meaningful. Export loads one backbone ([`scratchpaper/joint_embedding_cyclegan.md`](../scratchpaper/joint_embedding_cyclegan.md)).
 
 - Strength: simpler geometry; apples-to-apples vs Approach 2 on the same domains.
-- Failure mode: joint AE may still entangle domains unevenly; AE-aware cycle is no longer a *foreign* codec critic — domain signal shifts to D / identity.
+- Failure mode: joint AE may still entangle domains unevenly; roundtrip latent cycle is no longer a *foreign* codec critic — domain signal shifts to dual-headed \(D\) / identity. Optional Track C: `cycle_domain="joint"` (audio + roundtrip latent cycles) on this geometry — see [`cyclegan/README.md`](cyclegan/README.md) §A.
 
 Balanced joint AE train: [`scripts/submit_joint_train.sh`](../scripts/submit_joint_train.sh) (`DB_PATH_X` + `DB_PATH_Y`).
 

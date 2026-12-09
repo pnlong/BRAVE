@@ -260,7 +260,8 @@ class CycleGANRampCallback(pl.Callback):
     Cycle-only warmup (no adversarial / no D steps), then linear GAN ramp.
 
     During warmup ``gan_factor=0``; latent spread ramps with GAN when active.
-    Track A: ``audio_polish_factor`` ramps after ``audio_polish_start_step``.
+    Track A: delayed ``L_audio_cycle`` via ``audio_cycle_factor`` after
+    ``audio_cycle_start_step``.
     """
 
     def on_train_batch_start(
@@ -283,15 +284,18 @@ class CycleGANRampCallback(pl.Callback):
         else:
             pl_module.spread_factor = 0.0
 
-        polish_start = getattr(pl_module, "audio_polish_start_step", None)
-        if polish_start is None:
-            pl_module.audio_polish_factor = 0.0
+        cycle_start = getattr(pl_module, "audio_cycle_start_step", None)
+        ramp_dur = int(getattr(pl_module, "audio_cycle_ramp_duration", 5000))
+        if cycle_start is None:
+            # Native audio/joint: full weight from step 0. Latent-only: off.
+            pl_module.audio_cycle_factor = (
+                1.0 if getattr(pl_module, "use_audio_cycle", False) else 0.0
+            )
         else:
-            pl_module.audio_polish_factor = compute_gan_ramp_factor(
+            pl_module.audio_cycle_factor = compute_gan_ramp_factor(
                 trainer.global_step,
-                delay=int(polish_start),
-                ramp_duration=int(
-                    getattr(pl_module, "audio_polish_ramp_duration", 5000)),
+                delay=int(cycle_start),
+                ramp_duration=ramp_dur,
             )
 
         # L_inv ramp: only after GAN factor reaches 1, plus optional delay.

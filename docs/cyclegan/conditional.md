@@ -55,7 +55,7 @@ c_X^{\mathrm{return}} &\leftarrow c_{\mathrm{true},X}(x)\quad\text{(incl. Case C
 \end{aligned}
 \]
 
-Symmetric for \(Y\to X\to Y\). v1 recon is waveform STFT+RMS (`cycle_domain="waveform"`).
+Symmetric for \(Y\to X\to Y\). v1 recon is audio STFT+RMS (`cycle_domain="audio"`, alias `"waveform"`). Dual-cycle `cycle_domain="joint"` (audio + roundtrip latent) is available for unconditional runs; conditional v1 keeps audio cycle + audio D unless you override.
 
 ## 6. Warp invariance
 

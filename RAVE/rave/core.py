@@ -203,6 +203,19 @@ def setup_gpu():
     return gpu.getAvailable(maxMemory=.05)
 
 
+def ddp_strategy(*, find_unused_parameters: bool = True):
+    """Lightning DDP for single-task multi-GPU (``python … --gpu 0 --gpu 1``).
+
+    This is the path that has worked on hai-res / CSAIL SLURM (Lightning
+    subprocess launcher). Do not force ``LightningEnvironment`` or ``torchrun``
+    here — both have hung NCCL on this cluster; plain ``DDPStrategy`` matches
+    prior successful joint/fader multi-GPU jobs.
+    """
+    from pytorch_lightning.strategies import DDPStrategy
+
+    return DDPStrategy(find_unused_parameters=bool(find_unused_parameters))
+
+
 def get_beta_kl(step, warmup, min_beta, max_beta):
     if step > warmup: return max_beta
     t = step / warmup

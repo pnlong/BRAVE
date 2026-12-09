@@ -47,6 +47,7 @@ def _tiny_trainer(**kwargs):
         warp_xy=LatentCanonicalizer(latent_size=8, init_mode="random"),
         warp_yx=LatentCanonicalizer(latent_size=8, init_mode="random"),
         canonicalizer_type="latent",
+        # Audio heads by default; latent-only tests pass disc_latent_* + use_audio_disc=False.
         disc_x=InDomainLatentDiscriminator(latent_size=8, hidden_size=16, n_layers=2),
         disc_y=InDomainLatentDiscriminator(latent_size=8, hidden_size=16, n_layers=2),
         calibrate_loss_scales=False,
@@ -56,7 +57,20 @@ def _tiny_trainer(**kwargs):
         gan_ramp_duration=0,
     )
     defaults.update(kwargs)
+    # Latent-only: if caller passed latent discs as disc_x/y and cycle_domain=latent,
+    # trainer migrates them into disc_latent_*. Provide explicit latent heads when needed.
     return CycleGANTrainer(**defaults)
+
+
+def _latent_only_discs():
+    lat_x = InDomainLatentDiscriminator(latent_size=8, hidden_size=16, n_layers=2)
+    lat_y = InDomainLatentDiscriminator(latent_size=8, hidden_size=16, n_layers=2)
+    return dict(
+        disc_x=None,
+        disc_y=None,
+        disc_latent_x=lat_x,
+        disc_latent_y=lat_y,
+    )
 
 
 def test_build_latent_discriminator_honors_gin_architecture():
@@ -90,18 +104,33 @@ def test_latent_discriminator_shapes_and_gan_utils():
     assert loss_d.ndim == 0 and loss_g.ndim == 0 and loss_fm.ndim == 0
 
 
-def test_cycle_domain_waveform_keeps_warmup_and_audio_gan():
+def test_cycle_domain_waveform_alias_keeps_warmup_and_audio_gan():
     t = _tiny_trainer(
         cycle_domain="waveform",
         disc_x=SimpleNamespace(),
         disc_y=SimpleNamespace(),
     )
-    assert t.cycle_domain == "waveform"
+    assert t.cycle_domain == "audio"
     assert t.gan_domain == "audio"
+    assert t.use_audio_cycle is True
     assert t.use_waveform_cycle is True
+    assert t.use_latent_cycle_roundtrip is False
     assert t.use_ae_aware_cycle is False
+    assert t.use_audio_disc is True
+    assert t.use_latent_disc is False
     assert t.cycle_warmup_duration == 10
     assert t._needs_train_decode() is True
+
+
+def test_cycle_domain_audio_explicit():
+    t = _tiny_trainer(
+        cycle_domain="audio",
+        disc_x=SimpleNamespace(),
+        disc_y=SimpleNamespace(),
+    )
+    assert t.cycle_domain == "audio"
+    assert t.use_audio_cycle is True
+    assert t.lambda_audio_cycle == t.lambda_cycle
 
 
 def test_decode_concats_attr_norm():
@@ -128,30 +157,56 @@ def test_empty_attr_info_unconditional_forward():
     assert fwd["y_fake"].shape[0] == 2
 
 
-def test_cycle_domain_latent_ae_aware():
-    t = _tiny_trainer(cycle_domain="latent", latent_cycle_mode="ae_aware")
+def test_cycle_domain_latent_roundtrip():
+    t = _tiny_trainer(
+        cycle_domain="latent",
+        latent_cycle_mode="roundtrip",
+        **_latent_only_discs(),
+    )
     assert t.gan_domain == "latent"
+    assert t.latent_cycle_mode == "roundtrip"
+    assert t.use_latent_cycle_roundtrip is True
     assert t.use_ae_aware_cycle is True
-    assert t.use_latent_cycle is False
-    assert t.use_waveform_cycle is False
+    assert t.use_latent_cycle_direct is False
+    assert t.use_audio_cycle is False
+    assert t.use_audio_disc is False
+    assert t.use_latent_disc is True
     assert t.cycle_warmup_duration == 10
     assert t._needs_train_decode() is True
 
 
+def test_cycle_domain_latent_ae_aware_alias():
+    t = _tiny_trainer(
+        cycle_domain="latent",
+        latent_cycle_mode="ae_aware",
+        **_latent_only_discs(),
+    )
+    assert t.latent_cycle_mode == "roundtrip"
+    assert t.use_latent_cycle_roundtrip is True
+
+
 def test_cycle_domain_latent_direct_no_warmup_no_decode():
-    t = _tiny_trainer(cycle_domain="latent", latent_cycle_mode="direct")
+    t = _tiny_trainer(
+        cycle_domain="latent",
+        latent_cycle_mode="direct",
+        **_latent_only_discs(),
+    )
     assert t.gan_domain == "latent"
+    assert t.use_latent_cycle_direct is True
     assert t.use_latent_cycle is True
-    assert t.use_ae_aware_cycle is False
+    assert t.use_latent_cycle_roundtrip is False
     assert t.cycle_warmup_duration == 0
     assert t._needs_train_decode() is False
 
 
 def test_direct_forward_skips_decoder():
-    t = _tiny_trainer(cycle_domain="latent", latent_cycle_mode="direct")
+    t = _tiny_trainer(
+        cycle_domain="latent",
+        latent_cycle_mode="direct",
+        **_latent_only_discs(),
+    )
     t.eval()
     x = torch.randn(4, 1, 64)
-    domain = ["ood", "ood", "in", "in"]
     x_mask = torch.tensor([True, True, False, False])
     y_mask = ~x_mask
     with torch.no_grad():
@@ -165,8 +220,12 @@ def test_direct_forward_skips_decoder():
     assert fwd["z_yx"].shape[0] == 2
 
 
-def test_ae_aware_cycle_nonzero_at_random_init():
-    t = _tiny_trainer(cycle_domain="latent", latent_cycle_mode="ae_aware")
+def test_roundtrip_cycle_nonzero_at_random_init():
+    t = _tiny_trainer(
+        cycle_domain="latent",
+        latent_cycle_mode="roundtrip",
+        **_latent_only_discs(),
+    )
     t.eval()
     x = torch.randn(4, 1, 64)
     x_mask = torch.tensor([True, True, False, False])
@@ -179,14 +238,18 @@ def test_ae_aware_cycle_nonzero_at_random_init():
 
 
 def test_gan_pairs_use_latents_in_latent_domain():
-    t = _tiny_trainer(cycle_domain="latent", latent_cycle_mode="direct")
+    t = _tiny_trainer(
+        cycle_domain="latent",
+        latent_cycle_mode="direct",
+        **_latent_only_discs(),
+    )
     t.eval()
     x = torch.randn(4, 1, 64)
     x_mask = torch.tensor([True, True, False, False])
     y_mask = ~x_mask
     with torch.no_grad():
         fwd = t._forward_batch(x, x_mask, y_mask, decode=False)
-        feat_real_y, feat_fake_y, feat_real_x, feat_fake_x = t._gan_pairs(
+        feat_real_y, feat_fake_y, feat_real_x, feat_fake_x = t._latent_gan_pairs(
             fwd, detach=True)
     assert feat_real_y[0][-1].shape[0] == 2
     assert feat_fake_y[0][-1].shape[0] == 2
@@ -194,10 +257,57 @@ def test_gan_pairs_use_latents_in_latent_domain():
     assert feat_fake_x[0][-1].shape[0] == 2
 
 
-def test_hybrid_latent_gan_requires_discs():
+def test_cycle_domain_joint_both_cycles_and_both_d_heads():
+    lat_x = InDomainLatentDiscriminator(latent_size=8, hidden_size=16, n_layers=2)
+    lat_y = InDomainLatentDiscriminator(latent_size=8, hidden_size=16, n_layers=2)
+    t = _tiny_trainer(
+        cycle_domain="joint",
+        disc_x=SimpleNamespace(),
+        disc_y=SimpleNamespace(),
+        disc_latent_x=lat_x,
+        disc_latent_y=lat_y,
+    )
+    assert t.cycle_domain == "joint"
+    assert t.use_audio_cycle is True
+    assert t.use_latent_cycle_roundtrip is True
+    assert t.use_latent_cycle_direct is False
+    assert t.use_audio_disc is True
+    assert t.use_latent_disc is True
+    assert t.hybrid_latent_gan is True
+    assert t.gan_domain == "audio"
+    assert t.lambda_latent_gan == 1.0
+    assert t.cycle_warmup_duration == 10
+    assert t._needs_train_decode() is True
+
+
+def test_joint_forward_audio_and_latent_cycle():
+    lat_x = InDomainLatentDiscriminator(latent_size=8, hidden_size=16, n_layers=2)
+    lat_y = InDomainLatentDiscriminator(latent_size=8, hidden_size=16, n_layers=2)
+    t = _tiny_trainer(
+        cycle_domain="joint",
+        disc_x=SimpleNamespace(),
+        disc_y=SimpleNamespace(),
+        disc_latent_x=lat_x,
+        disc_latent_y=lat_y,
+    )
+    t.eval()
+    x = torch.randn(4, 1, 64)
+    x_mask = torch.tensor([True, True, False, False])
+    y_mask = ~x_mask
+    with torch.no_grad():
+        fwd = t._forward_batch(x, x_mask, y_mask, decode=True)
+        lat_loss = t._latent_cycle_loss(fwd["z_x"], fwd["z_x_cycle"])
+    assert fwd["y_fake"].shape[0] == 2
+    assert fwd["x_cycle"].shape[0] == 2
+    assert fwd["z_x_cycle"].shape[0] == fwd["z_x"].shape[0]
+    assert fwd["z_x_cycle"].numel() > 0
+    assert lat_loss.item() > 1e-4
+
+
+def test_latent_disc_requires_latent_heads():
     try:
         _tiny_trainer(
-            cycle_domain="waveform",
+            cycle_domain="audio",
             disc_x=SimpleNamespace(),
             disc_y=SimpleNamespace(),
             lambda_latent_gan=1.0,
@@ -209,38 +319,57 @@ def test_hybrid_latent_gan_requires_discs():
         assert "disc_latent" in str(exc)
 
 
-def test_hybrid_latent_gan_active_on_waveform():
+def test_dual_headed_d_active_on_audio():
     lat_x = InDomainLatentDiscriminator(latent_size=8, hidden_size=16, n_layers=2)
     lat_y = InDomainLatentDiscriminator(latent_size=8, hidden_size=16, n_layers=2)
     t = _tiny_trainer(
-        cycle_domain="waveform",
+        cycle_domain="audio",
         disc_x=SimpleNamespace(),
         disc_y=SimpleNamespace(),
         disc_latent_x=lat_x,
         disc_latent_y=lat_y,
         lambda_latent_gan=1.0,
     )
+    assert t.use_audio_disc is True
+    assert t.use_latent_disc is True
     assert t.hybrid_latent_gan is True
     assert t.gan_domain == "audio"
-    assert t._waveform_cycle_weight() == t.lambda_cycle
+    assert t._waveform_cycle_weight() == t.lambda_audio_cycle
 
 
-def test_audio_polish_weight_ramps_on_latent():
+def test_audio_cycle_weight_ramps_on_latent_track_a():
+    """Track A: same L_audio_cycle (STFT+RMS), delayed via audio_cycle_factor."""
     t = _tiny_trainer(
         cycle_domain="latent",
-        latent_cycle_mode="ae_aware",
-        audio_polish_start_step=100,
-        audio_polish_ramp_duration=10,
-        lambda_audio_polish=10.0,
+        latent_cycle_mode="roundtrip",
+        audio_cycle_start_step=100,
+        audio_cycle_ramp_duration=10,
+        lambda_audio_cycle=10.0,
+        **_latent_only_discs(),
     )
-    assert t.audio_polish_active is True
-    assert t.use_waveform_cycle is False
-    t.audio_polish_factor = 0.0
+    assert t.audio_cycle_delayed is True
+    assert t.use_audio_cycle is False
+    t.audio_cycle_factor = 0.0
     assert t._waveform_cycle_weight() == 0.0
-    t.audio_polish_factor = 0.5
+    t.audio_cycle_factor = 0.5
     assert abs(t._waveform_cycle_weight() - 5.0) < 1e-6
     assert t._needs_train_decode() is True
     assert t._needs_waveform_roundtrip() is True
+
+
+def test_lambda_spread_aliases_latent_spread():
+    t = _tiny_trainer(
+        cycle_domain="latent",
+        lambda_latent_spread=0.3,
+        **_latent_only_discs(),
+    )
+    assert abs(t.lambda_spread - 0.3) < 1e-6
+    t2 = _tiny_trainer(
+        cycle_domain="latent",
+        lambda_spread=0.4,
+        **_latent_only_discs(),
+    )
+    assert abs(t2.lambda_spread - 0.4) < 1e-6
 
 
 def test_latent_gan_pairs_hybrid():

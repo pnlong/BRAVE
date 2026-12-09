@@ -13,7 +13,7 @@
 include "brave_cyclegan_separate.gin"
 
 rave.canonicalizer.cycle_trainer.CycleGANTrainer:
-    cycle_domain = "waveform"
+    cycle_domain = "audio"
     lambda_identity = 0.0
     # Conditional extras (empty attr lists ⇒ terms are zero):
     lambda_inv = 1.0

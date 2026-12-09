@@ -40,9 +40,13 @@ DOMAIN_X_FRACTION="${DOMAIN_X_FRACTION:-0.5}"
 : "${DB_PATH_X:?Set DB_PATH or DB_PATH_X to preprocessed LMDB directory}"
 
 # Multi-GPU: request more GPUs when submitting, e.g.
-#   sbatch --gres=gpu:4 --cpus-per-task=32 scripts/train.sbatch
-# Optional explicit ids: GPUS=0,1,2,3  (default: 0..N-1 from SLURM allocation)
+#   sbatch --gres=gpu:2 --cpus-per-task=16 --mem=64G scripts/train.sbatch
+# Optional explicit ids: GPUS=0,1  (default: 0..N-1 from SLURM allocation)
 # Per-GPU batch size is BATCH; global batch ≈ BATCH × num_gpus.
+# To ~halve wall-clock to the same max_steps, keep global batch fixed
+# (e.g. 1×GPU BATCH=32 → 2×GPU BATCH=16).
+# Launch: plain python + Lightning subprocess DDP (same as prior working
+# joint/fader multi-GPU jobs). Do not use torchrun here.
 
 mkdir -p logs "${OUT_PATH}"
 

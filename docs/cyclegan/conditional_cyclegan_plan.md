@@ -8,7 +8,7 @@ Formulas use plain text (Cursor plan preview often breaks LaTeX).
 
 ## Locked v1 decisions
 
-- **Geometry / critics:** `cycle_domain="waveform"` + **audio** MSD (`gan_domain=audio`) — same as current separate runs.
+- **Geometry / critics:** `cycle_domain="audio"` (alias `"waveform"`) + **audio** MSD head — same as current separate runs. Optional latent D head via `λ_latent_gan`; dual-cycle `cycle_domain="joint"` is a later unconditional recipe (see [`README.md`](README.md) Track C).
 - **Warps:** content-only `LatentCanonicalizer`; **no FiLM**. `c` enters at **decode** only.
 - **`C_D`:** frozen Fader `LatentDiscriminator`; probe for `L_inv` only — never retrained in CycleGAN.
 - **Classic `lambda_identity`:** **0** to match separate Approach 2 (not a new disable; joint uses 0.5 for a different geometry).

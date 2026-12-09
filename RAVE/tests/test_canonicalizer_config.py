@@ -90,7 +90,7 @@ def test_cyclegan_manifest_latent_layers_roundtrip():
     assert legacy.latent_n_layers == 1
     assert legacy.latent_hidden_size is None
     assert legacy.cycle_domain is None
-    assert legacy.latent_cycle_mode == "ae_aware"
+    assert legacy.latent_cycle_mode == "roundtrip"
     assert legacy.init_mode == "identity"
     assert legacy.geometry == "separate"
     assert legacy.shared_backbone is False

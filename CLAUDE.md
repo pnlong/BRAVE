@@ -186,25 +186,33 @@ python RAVE/scripts/train_cyclegan.py \
   --name tap_water_joint_wf
 ```
 
-`cycle_domain` couples cycle + D: `"waveform"` (default, STFT+RMS + audio D) or `"latent"` (z L1 + latent D). Latent cycle modes: `ae_aware` (Dec+re-Enc, 50k warmup) or `direct` (compose-L1, no warmup / no decode in train).
+`cycle_domain` selects **cycle losses**: `"audio"` (default, STFT+RMS; alias `"waveform"`), `"latent"` (z L1), or `"joint"` (both). \(D_X\)/\(D_Y\) are dual-headed (audio MSD + latent D); `λ_latent_gan` / `λ_audio_gan` turn heads on/off. Latent cycle modes: `roundtrip` (Dec+re-Enc, 50k warmup; alias `ae_aware`) or `direct` (compose-L1, no warmup / no decode in train).
 
-**Track B hybrid** (waveform + latent D): `CycleGANTrainer.lambda_latent_gan=1.0` — audio D and latent D share `gan_factor`.  
-**Track A polish** (latent + phase-2 STFT): `cycle_domain="latent"` and `audio_polish_start_step=100000` — latent D stays on.
+**Track B** (audio cycle + dual-headed D): `CycleGANTrainer.lambda_latent_gan=1.0` — both heads share `gan_factor`.  
+**Track C** (joint cycles + both D heads): `cycle_domain="joint"`.  
+**Track A** (latent + delayed `L_audio_cycle`): `cycle_domain="latent"` and `audio_cycle_start_step=100000` — same STFT+RMS term, ramped later; latent D stays on.
 
 ```bash
 OVERRIDE='CycleGANTrainer.cycle_domain="latent"'
 OVERRIDE='CycleGANTrainer.cycle_domain="latent" CycleGANTrainer.latent_cycle_mode="direct"'
 OVERRIDE='CycleGANTrainer.lambda_latent_gan=1.0'
-OVERRIDE='CycleGANTrainer.cycle_domain="latent" CycleGANTrainer.audio_polish_start_step=100000'
+OVERRIDE='CycleGANTrainer.cycle_domain="joint"'
+OVERRIDE='CycleGANTrainer.cycle_domain="latent" CycleGANTrainer.audio_cycle_start_step=100000'
 ```
 
-Writes `cyclegan_latent.ckpt` with a dual-backbone manifest (`cycle_domain`, `init_mode`, …). See gin `CYCLE_WARMUP_DURATION` / `CYCLE_MAX_STEPS`.
+Writes `cyclegan_latent.ckpt` with a dual-backbone manifest (`cycle_domain`, `init_mode`, …). See gin `CYCLE_WARMUP_DURATION` / `CYCLE_MAX_STEPS`. Docs: [`docs/cyclegan/README.md`](docs/cyclegan/README.md) §A (Track C Path A).
 
-SLURM (export vars in the shell, then sbatch — avoid multiline `--export`):
+SLURM — own nodes (export vars, then sbatch; avoid multiline `--export`):
 ```bash
 sbatch scripts/train_cyclegan.sbatch   # CANONICALIZER_TYPE=latent by default
 ```
 Optional: `CYCLE_DOMAIN=latent LATENT_CYCLE_MODE=direct`. 2-layer warp: `OVERRIDE='LatentCanonicalizer.n_layers=2'`.
+
+Shared/preemptible (CSAIL) — [`scripts/submit_foundation_cyclegan.sh`](scripts/submit_foundation_cyclegan.sh) defaults to `--account=csail`, `csail-shared-l40s,a100,h100,h200`, `qos=shared-if-available`, `--requeue`, `FRESH=0`:
+```bash
+PLAYLISTS=babbling_brook LAMBDA_LATENT_GAN=1.0 CYCLE_DOMAIN=joint \
+  bash scripts/submit_foundation_cyclegan.sh
+```
 
 **Export CycleGAN for Max/nn~** (Enc_X → W_xy → Dec_Y):
 ```bash

@@ -4,9 +4,9 @@
 # Recipe: configs/brave_cyclegan_pca.gin
 # Run name: tap_fx_sc_<playlist>_pca8_wf_cyc_mlp2
 #
-# Defaults to shared/preemptible GPU partitions (not hai-res-main / huang nodes):
-#   --account=hai-res
-#   --partition=vision-shared-l40s,vision-shared-a100,vision-shared-h100,vision-shared-h200
+# Defaults to CSAIL shared/preemptible GPUs (not hai-res-main / huang nodes):
+#   --account=csail
+#   --partition=csail-shared-l40s,csail-shared-a100,csail-shared-h100,csail-shared-h200
 #   --qos=shared-if-available
 #   --requeue   (owner reclaim → requeue; resume from last.ckpt — do NOT set FRESH=1)
 #
@@ -15,10 +15,7 @@
 #   PLAYLISTS="rain_sounds babbling_brook waves_crashing" bash scripts/submit_pca_cyclegan_pilot.sh
 #
 # Own nodes instead:
-#   PARTITION=hai-res-l40s QOS=hai-res-main bash scripts/submit_pca_cyclegan_pilot.sh
-#
-# csail shared:
-#   ACCOUNT=csail PARTITION=csail-shared-l40s,csail-shared-h200 bash scripts/submit_pca_cyclegan_pilot.sh
+#   ACCOUNT=hai-res PARTITION=hai-res-l40s QOS=hai-res-main bash scripts/submit_pca_cyclegan_pilot.sh
 
 set -euo pipefail
 
@@ -35,8 +32,9 @@ DB_PATH_X="${DB_PATH_X:-${BRAVE_STORAGE}/tap_samples/preprocessed_shotgun_contac
 PLAYLISTS_ROOT="${PLAYLISTS_ROOT:-${BRAVE_STORAGE}/yt_playlists}"
 
 # Shared overflow pool (CLI overrides #SBATCH in train_cyclegan.sbatch).
-ACCOUNT="${ACCOUNT:-hai-res}"
-PARTITION="${PARTITION:-vision-shared-l40s,vision-shared-a100,vision-shared-h100,vision-shared-h200}"
+# vision-shared-* was renamed/merged into csail-shared-* (see sinfo -s).
+ACCOUNT="${ACCOUNT:-csail}"
+PARTITION="${PARTITION:-csail-shared-l40s,csail-shared-a100,csail-shared-h100,csail-shared-h200}"
 QOS="${QOS:-shared-if-available}"
 TIME="${TIME:-1-00:00:00}"
 GPUS="${GPUS:-1}"
@@ -114,7 +112,7 @@ for playlist in "${SELECTED[@]}"; do
   out_path="${PLAYLISTS_ROOT}/${playlist}/runs"
   job_id="$(
     # Clear train.sbatch leftovers, but keep submit resource vars (GPUS/CPUS/…).
-    unset CKPT WANDB_RUN_ID MAX_STEPS GPU RESUME OVERRIDE CYCLE_DOMAIN LATENT_CYCLE_MODE LAMBDA_LATENT_GAN AUDIO_POLISH_START
+    unset CKPT WANDB_RUN_ID MAX_STEPS GPU RESUME OVERRIDE CYCLE_DOMAIN LATENT_CYCLE_MODE LAMBDA_LATENT_GAN AUDIO_CYCLE_START
     export CKPT_X \
       CKPT_Y="${ckpt_y}" \
       DB_PATH_X \
@@ -157,5 +155,5 @@ done
 
 echo ""
 echo "Done. Watch: squeue -u \$USER"
-echo "Free GPUs: sinfo -p vision-shared-l40s -O NodeList:30,Gres:30,GresUsed:40"
+echo "Free GPUs: sinfo -p csail-shared-l40s -O NodeList:30,Gres:30,GresUsed:40"
 echo "Log line to confirm: PCA warp sandwich: rank=8, fidelity=0.95"

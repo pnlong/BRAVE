@@ -56,11 +56,11 @@ defaults on (BraveRT / nn~ default).
 
 **Write-up TODO — math to expand:**
 
-- Cycle objectives in waveform vs latent domain (`cycle_domain`)
-- Latent cycle modes (`ae_aware` vs `direct`)
-- Discriminators (audio / latent) and hybrid / polish schedules
+- Cycle objectives: `cycle_domain` = `audio` | `latent` | `joint` (both cycle losses)
+- Latent cycle modes: `roundtrip` (alias `ae_aware`) vs `direct`
+- Dual-headed \(D\) (audio + latent heads; Track B/C) and delayed `L_audio_cycle` (Track A)
 
-Pointers: [`cyclegan/README.md`](cyclegan/README.md),
+Pointers: [`cyclegan/README.md`](cyclegan/README.md) §A–C (esp. Track C Path A),
 [`configs/brave_cyclegan_separate.gin`](../configs/brave_cyclegan_separate.gin).
 
 ## 4. Joint embedding + CycleGAN (Approach 3)

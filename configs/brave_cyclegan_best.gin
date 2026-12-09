@@ -25,4 +25,4 @@ rave.canonicalizer.latent_canonicalizer.LatentCanonicalizer:
     hidden_size = %LATENT_SIZE
 
 rave.canonicalizer.cycle_trainer.CycleGANTrainer:
-    cycle_domain = "waveform"
+    cycle_domain = "audio"

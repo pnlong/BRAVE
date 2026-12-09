@@ -151,6 +151,12 @@ def build_lmdb_crop_dataset(db_path: Path, n_signal: int, n_channels: int = 1):
     )
 
 
+def _subsample_points(pts: np.ndarray, max_points: int, rng: np.random.Generator) -> np.ndarray:
+    if pts.shape[0] > max_points:
+        return pts[rng.choice(pts.shape[0], max_points, replace=False)]
+    return pts
+
+
 @torch.no_grad()
 def collect_in_domain_points(
     backbone_y,
@@ -174,9 +180,43 @@ def collect_in_domain_points(
             latent_frames_to_points(z, max_points=max_points // max(1, n_crops))
         )
     pts = np.concatenate(chunks, axis=0)
-    if pts.shape[0] > max_points:
-        pts = pts[rng.choice(pts.shape[0], max_points, replace=False)]
-    return pts
+    return _subsample_points(pts, max_points, rng)
+
+
+@torch.no_grad()
+def collect_warped_points(
+    backbone_x,
+    warp_xy,
+    db_path_x: Path,
+    *,
+    n_signal: int,
+    n_crops: int,
+    max_points: int,
+    device: torch.device,
+) -> Tuple[np.ndarray, np.ndarray]:
+    """Sample tap LMDB crops → ``Enc_X(x)`` and ``W_xy(Enc_X(x))`` frame points.
+
+    Returns ``(enc_x_points, warped_points)`` each shaped ``(N, C)``. Enc_X is
+    for scalar diversity metrics only (different latent space under separate
+    geometry); warped points live in Y-space for scatter vs ``Enc_Y(y)``.
+    """
+    ds = build_lmdb_crop_dataset(db_path_x, n_signal, backbone_x.n_channels)
+    rng = np.random.default_rng(0)
+    idxs = rng.choice(len(ds), size=min(n_crops, len(ds)), replace=False)
+    enc_chunks: List[np.ndarray] = []
+    warp_chunks: List[np.ndarray] = []
+    per_crop = max_points // max(1, n_crops)
+    for i in idxs:
+        x = torch.from_numpy(np.asarray(ds[int(i)])).float().to(device)
+        if x.dim() == 1:
+            x = x.unsqueeze(0)
+        z_x = encode_mean(backbone_x, x)
+        z_xy = warp_xy(z_x)
+        enc_chunks.append(latent_frames_to_points(z_x, max_points=per_crop))
+        warp_chunks.append(latent_frames_to_points(z_xy, max_points=per_crop))
+    enc_pts = _subsample_points(np.concatenate(enc_chunks, axis=0), max_points, rng)
+    warp_pts = _subsample_points(np.concatenate(warp_chunks, axis=0), max_points, rng)
+    return enc_pts, warp_pts
 
 
 def fit_pca_project(

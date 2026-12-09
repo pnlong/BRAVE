@@ -15,9 +15,10 @@ set -euo pipefail
 
 # Dual frozen BRAVE CycleGAN (latent warps; waveform warps shelved).
 # Domain X = source (e.g. tap), domain Y = target (e.g. birdsong / water).
-# CYCLE_DOMAIN=waveform|latent (optional gin override). LATENT_CYCLE_MODE=ae_aware|direct.
-# Track B hybrid: LAMBDA_LATENT_GAN=1.0 (waveform + latent D, same gan_factor ramp).
-# Track A polish: CYCLE_DOMAIN=latent AUDIO_POLISH_START=100000
+# CYCLE_DOMAIN=audio|latent|joint (alias: waveform→audio). LATENT_CYCLE_MODE=roundtrip|direct
+#   (alias: ae_aware→roundtrip). joint = L_audio_cycle + roundtrip L_latent_cycle.
+# Dual-headed D: LAMBDA_LATENT_GAN=1.0 enables latent head (audio head on by default for
+#   audio|joint). Track A delayed L_audio_cycle: CYCLE_DOMAIN=latent AUDIO_CYCLE_START=100000
 # Resumable: last.ckpt is written every SAVE_EVERY steps. Resubmit the same
 # command to continue; FRESH=1 starts over in the same hashed run dir.
 : "${CKPT_X:?Set CKPT_X to domain-X checkpoint or run directory}"
@@ -70,7 +71,7 @@ echo "CANONICALIZER_TYPE=${CANONICALIZER_TYPE}"
 echo "CYCLE_DOMAIN=${CYCLE_DOMAIN:-}"
 echo "LATENT_CYCLE_MODE=${LATENT_CYCLE_MODE:-}"
 echo "LAMBDA_LATENT_GAN=${LAMBDA_LATENT_GAN:-}"
-echo "AUDIO_POLISH_START=${AUDIO_POLISH_START:-}"
+echo "AUDIO_CYCLE_START=${AUDIO_CYCLE_START:-}"
 echo "RUN_NAME=${RUN_NAME}"
 echo "OUT_PATH=${OUT_PATH}"
 if [[ -n "${OVERRIDE:-}" ]]; then
@@ -135,11 +136,11 @@ fi
 if [[ -n "${LAMBDA_LATENT_GAN:-}" ]]; then
   CYCLE_ARGS+=(--override="CycleGANTrainer.lambda_latent_gan=${LAMBDA_LATENT_GAN}")
 fi
-if [[ -n "${AUDIO_POLISH_START:-}" ]]; then
-  CYCLE_ARGS+=(--override="CycleGANTrainer.audio_polish_start_step=${AUDIO_POLISH_START}")
+if [[ -n "${AUDIO_CYCLE_START:-}" ]]; then
+  CYCLE_ARGS+=(--override="CycleGANTrainer.audio_cycle_start_step=${AUDIO_CYCLE_START}")
 fi
-if [[ -n "${AUDIO_POLISH_RAMP:-}" ]]; then
-  CYCLE_ARGS+=(--override="CycleGANTrainer.audio_polish_ramp_duration=${AUDIO_POLISH_RAMP}")
+if [[ -n "${AUDIO_CYCLE_RAMP:-}" ]]; then
+  CYCLE_ARGS+=(--override="CycleGANTrainer.audio_cycle_ramp_duration=${AUDIO_CYCLE_RAMP}")
 fi
 
 # Joint conditional: native Case A/B/C / L_inv lists (decode width = backbone schema).

@@ -462,6 +462,9 @@ def main():
                 latent_size=backbone_y.latent_size, init_mode=warp_init_mode)
         ckpt_name = "cyclegan_latent.ckpt"
 
+    from rave.canonicalizer.cycle_trainer import normalize_cycle_domain
+
+
     cycle_domain = None
     for key in (
         "CycleGANTrainer.cycle_domain",
@@ -472,6 +475,7 @@ def main():
             break
         except ValueError:
             continue
+    cycle_domain = normalize_cycle_domain(cycle_domain)
 
     def _query_float(keys, default: float) -> float:
         for key in keys:
@@ -488,6 +492,27 @@ def main():
         ),
         0.0,
     )
+    lambda_audio_gan = None
+    for key in (
+        "CycleGANTrainer.lambda_audio_gan",
+        "rave.canonicalizer.cycle_trainer.CycleGANTrainer.lambda_audio_gan",
+    ):
+        try:
+            lambda_audio_gan = float(gin.query_parameter(key))
+            break
+        except ValueError:
+            continue
+    # Joint defaults both D heads on (trainer also defaults λ_latent_gan→1).
+    if cycle_domain == "joint" and lambda_latent_gan <= 0.0:
+        lambda_latent_gan = 1.0
+    if cycle_domain == "latent" and lambda_latent_gan <= 0.0:
+        lambda_latent_gan = _query_float(
+            (
+                "CycleGANTrainer.lambda_gan",
+                "rave.canonicalizer.cycle_trainer.CycleGANTrainer.lambda_gan",
+            ),
+            1.0,
+        )
 
     def _parse_native(flag: Optional[str]):
         if flag is None:
@@ -518,29 +543,41 @@ def main():
         if attr_info_y.num_attributes > 0 else None
     )
 
+    disc_x = None
+    disc_y = None
     disc_latent_x = None
     disc_latent_y = None
     # PCA sandwich returns full ambient z; latent D stays at backbone width.
     # (Inner warp is k-D; ambient I/O is still latent_size.)
     latent_d_size_x = backbone_x.latent_size
     latent_d_size_y = backbone_y.latent_size
+    # Dual-headed D: audio MSD and/or latent D, decoupled from cycle_domain.
     if cycle_domain == "latent":
-        disc_x = build_latent_discriminator(latent_d_size_x)
-        disc_y = build_latent_discriminator(latent_d_size_y)
-        if acgan_x or acgan_y:
-            print(
-                "WARNING: conditional AC-GAN heads require cycle_domain=waveform; "
-                "latent D has no class heads."
-            )
+        want_audio_disc = lambda_audio_gan is not None and lambda_audio_gan > 0.0
     else:
+        # audio | joint | unset (legacy): audio head on by default
+        want_audio_disc = True
+    want_latent_disc = args.canonicalizer_type == "latent" and (
+        cycle_domain in ("latent", "joint") or lambda_latent_gan > 0.0
+    )
+    if want_audio_disc:
         disc_x = build_in_domain_discriminator(
             n_channels, acgan_num_classes_per_attribute=acgan_x)
         disc_y = build_in_domain_discriminator(
             n_channels, acgan_num_classes_per_attribute=acgan_y)
-        # Track B: waveform cycle + audio D + hybrid latent D
-        if lambda_latent_gan > 0.0 and args.canonicalizer_type == "latent":
-            disc_latent_x = build_latent_discriminator(latent_d_size_x)
-            disc_latent_y = build_latent_discriminator(latent_d_size_y)
+        if cycle_domain == "latent" and (acgan_x or acgan_y):
+            print(
+                "WARNING: AC-GAN class heads are on the audio D; "
+                "latent-only runs typically leave audio D off."
+            )
+    if want_latent_disc:
+        disc_latent_x = build_latent_discriminator(latent_d_size_x)
+        disc_latent_y = build_latent_discriminator(latent_d_size_y)
+        if cycle_domain == "latent" and (acgan_x or acgan_y) and not want_audio_disc:
+            print(
+                "WARNING: conditional AC-GAN heads require an audio D head; "
+                "latent D has no class heads."
+            )
 
     lambda_inv = _query_float(
         (
@@ -604,10 +641,12 @@ def main():
         f"cycle_domain={trainer_module.cycle_domain}, "
         f"gan_domain={trainer_module.gan_domain}, "
         f"latent_cycle_mode={trainer_module.latent_cycle_mode}, "
-        f"ae_aware={trainer_module.use_ae_aware_cycle}, "
-        f"direct={trainer_module.use_latent_cycle}, "
-        f"hybrid_latent_gan={trainer_module.hybrid_latent_gan}, "
-        f"audio_polish_start={trainer_module.audio_polish_start_step}, "
+        f"audio_cycle={trainer_module.use_audio_cycle}, "
+        f"latent_cycle_roundtrip={trainer_module.use_latent_cycle_roundtrip}, "
+        f"latent_cycle_direct={trainer_module.use_latent_cycle_direct}, "
+        f"audio_disc={trainer_module.use_audio_disc}, "
+        f"latent_disc={trainer_module.use_latent_disc}, "
+        f"audio_cycle_start={trainer_module.audio_cycle_start_step}, "
         f"warp_init={warp_init_mode}, "
         f"lambda_identity={trainer_module.lambda_identity}, "
         f"attrs_x={attr_info_x.names}, attrs_y={attr_info_y.names}, "
@@ -787,9 +826,7 @@ def main():
         accelerator = "gpu"
         devices = args.gpu
         if len(args.gpu) > 1:
-            from pytorch_lightning.strategies import DDPStrategy
-
-            strategy = DDPStrategy(find_unused_parameters=True)
+            strategy = rave.core.ddp_strategy(find_unused_parameters=True)
 
     pl_trainer = pl.Trainer(
         max_steps=1 if args.smoke_test else max_steps,

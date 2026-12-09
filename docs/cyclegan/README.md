@@ -2,6 +2,8 @@
 
 Bidirectional CycleGAN for unpaired domain transfer (X = tap, Y = water or birdsong).
 
+**Cycle losses / critics** (`cycle_domain=audio|latent|joint`, dual-headed \(D\)): §[A](#a-cycle-losses-vs-dual-headed-d)–[C](#c-latent-cycle-roundtrip-vs-direct). Track C (`cycle_domain="joint"`) = audio cycle + roundtrip latent cycle + both D heads in **one** trainer — not two CycleGANs. Do not confuse with Approach 3 **geometry** `joint` (shared AE).
+
 **Conditional CycleGAN** (Fader `c` at decode, AC-GAN class heads, frozen `C_D` / `L_inv`): Method math in [`conditional.md`](conditional.md) (§10 full separate/joint matrix); design plan in [`conditional_cyclegan_plan.md`](conditional_cyclegan_plan.md).
 
 **Separate conditional** (two frozen codecs):
@@ -65,7 +67,7 @@ Train **one** plain BRAVE on both domains (stratified dual-LMDB: `--db_path_x` +
 | X → Y | `Enc(x) → W_xy → Dec` |
 | Y → X | `Enc(y) → W_yx → Dec` |
 
-Still uses **two** unpaired LMDBs for cycle batches. Warp init is **identity** residual (within-space prior); identity loss λ is on by default in the joint gin. Latent AE-aware cycle still runs Enc∘Dec, but that is the shared AE manifold (not a foreign codec) — domain signal comes mainly from latent/audio D.
+Still uses **two** unpaired LMDBs for cycle batches. Warp init is **identity** residual (within-space prior); identity loss λ is on by default in the joint gin. Roundtrip latent cycle still runs Enc∘Dec, but that is the shared AE manifold (not a foreign codec) — domain signal comes mainly from dual-headed \(D\) / identity. You can combine this geometry with `cycle_domain="joint"` (Track C): both cycle losses on the shared codec.
 
 ```bash
 python RAVE/scripts/train_cyclegan.py \
@@ -82,40 +84,71 @@ python RAVE/scripts/train_cyclegan.py \
 
 Waveform **warps** (EQ/reverb before a single backbone) are **shelved**. Always pass `--canonicalizer_type latent`.
 
-Do not confuse **warp type** with **cycle/GAN domain** (`cycle_domain` below).
+Do not confuse **warp type** with **cycle losses** (`cycle_domain` below), or with **geometry** (Approach 2 separate vs Approach 3 joint embedding — see above). In particular, `cycle_domain="joint"` means **both cycle losses in one trainer**; it is independent of `geometry="joint"` (shared AE).
 
 ---
 
-## A. CycleGAN modes: waveform vs latent
+## A. Cycle losses vs dual-headed \(D\)
 
-`CycleGANTrainer.cycle_domain` chooses where **cycle consistency** and the **primary discriminator** live. Both modes still use the same cross-space latent warps.
+`CycleGANTrainer.cycle_domain` selects **cycle losses**. \(D_X\) / \(D_Y\) are **dual-headed** (audio MSD + latent D); enable either head with `λ_audio_gan` / `λ_latent_gan` (0 = off). Same latent warps in all modes. Alias: `"waveform"` → `"audio"`.
 
-| `cycle_domain` | Cycle loss | Discriminator | Decode in train? | Warmup |
-|----------------|------------|---------------|------------------|--------|
-| `"waveform"` (default) | STFT + RMS on audio round-trip | Audio MSD (`D_X`, `D_Y` on waveforms) | yes | 50k |
-| `"latent"` | L1 on `z` | Latent D on `z` | AE-aware: yes; direct: **no** | AE-aware: 50k; direct: **0** |
+| `cycle_domain` | Cycle losses | Default D heads | Decode in train? | Warmup |
+|----------------|--------------|-----------------|------------------|--------|
+| `"audio"` (default) | `L_audio_cycle` (STFT+RMS) | audio on; latent if `λ_latent_gan>0` | yes | 50k |
+| `"latent"` | `L_latent_cycle` | latent on; audio if `λ_audio_gan>0` | roundtrip: yes; direct: **no** | roundtrip: 50k; direct: **0** |
+| `"joint"` | **both** cycles | **both heads on** | yes | 50k |
 
-**Manifold note.** Waveform cycle + audio D can sound strong while `z_xy = W_xy(Enc_X(x))` sits **off** the support of `Enc_Y(y)`. Good STFT / Max audio ≠ PCA overlap. Latent AE-aware pressures codes onto Y’s codec manifold (stronger PCA), but decoded audio may ring until polished. **Spread** (`λ_latent_spread`) only matches per-channel variance — it is **not** a manifold membership loss.
+**Manifold note.** Audio cycle + audio D can sound strong while `z_xy = W_xy(Enc_X(x))` sits **off** the support of `Enc_Y(y)`. The **latent D head** matches warp codes to the Enc cloud; **roundtrip** `L_latent_cycle` adds soft codec-manifold pressure. **Spread** (`λ_spread`, gin default **0.0**) only matches per-channel variance — **not** manifold membership.
 
-**Dual-track recipes** (asymmetric curricula):
+**Recipes:**
 
 | Track | Goal | Schedule |
 |-------|------|----------|
-| **A — latent + phase-2 audio polish** | Fix ringing while keeping PCA overlap | Phase 1: latent cycle + latent D. Phase 2: ramp STFT(+RMS) on cycles (`audio_polish_*`) with latent D / `λ_latent_cycle` kept on |
-| **B — waveform hybrid latent D** | Pull waveform runs onto Enc manifolds | No extra phase: after cycle warmup, `gan_factor` ramps **audio D and latent D together** (`λ_latent_gan > 0`) |
+| **A — latent + delayed `L_audio_cycle`** | Fix ringing while keeping PCA overlap | Phase 1: latent cycle + latent D. Phase 2: ramp the **same** STFT+RMS `L_audio_cycle` (`audio_cycle_start_step`) |
+| **B — audio cycle + dual-headed D** | Pull audio runs onto Enc manifolds | After warmup, `gan_factor` ramps **audio and latent D heads** (`λ_latent_gan > 0`) |
+| **C — joint cycles + both D heads** | Audio fidelity + roundtrip manifold + Enc match | `cycle_domain="joint"` (defaults both D heads); keep `λ_spread=0` |
 
 ```bash
-# waveform cycle + audio D (default)
+# audio cycle + audio D (default)
 # (no override)
 
-# Track B — waveform + hybrid latent D (manifold critic)
+# Track B — audio cycle + latent D head
 OVERRIDE='CycleGANTrainer.lambda_latent_gan=1.0'
 
-# Track A — latent cycle + latent D, then audio polish
-OVERRIDE='CycleGANTrainer.cycle_domain="latent" CycleGANTrainer.audio_polish_start_step=100000'
+# Track C — joint cycles + both D heads
+OVERRIDE='CycleGANTrainer.cycle_domain="joint"'
+
+# Track A — latent cycle + latent D, then delayed L_audio_cycle
+OVERRIDE='CycleGANTrainer.cycle_domain="latent" CycleGANTrainer.audio_cycle_start_step=100000'
 ```
 
-SLURM: `CYCLE_DOMAIN=waveform|latent`, `LATENT_CYCLE_MODE=…`, `LAMBDA_LATENT_GAN=1.0`, `AUDIO_POLISH_START=100000`.
+SLURM env: `CYCLE_DOMAIN=audio|latent|joint`, `LATENT_CYCLE_MODE=roundtrip|direct`, `LAMBDA_LATENT_GAN=1.0`, `AUDIO_CYCLE_START=100000`.
+
+### Track C — Path A (from unpaired \(x\); real \(y\) for \(D_Y\))
+
+One CycleGAN, **two** cycle terms + dual-headed \(D_Y\) (same warps):
+
+```text
+x ─Enc_X─► z_x ─W_xy─► z_xy ─Dec_Y─► y_fake
+                 │                │
+                 │                ├─ Enc_Y ─► … ─W_yx─► z_x,cycle   ← L_latent_cycle (roundtrip)
+                 │                └─ Dec_X(…) ─► x_cycle           ← L_audio_cycle
+                 │
+            real y ──► Enc_Y(y)   (critics only; unpaired)
+                 │
+                 ├─ D_Y.audio:  y vs y_fake
+                 └─ D_Y.latent: Enc_Y(y) vs z_xy
+```
+
+| Loss | Compares | Role |
+|------|----------|------|
+| `L_audio_cycle` | \(x\) vs \(x_{\mathrm{cycle}}\) | Round-trip **content** (STFT+RMS) |
+| `L_latent_cycle` | \(z_x\) vs \(z_{x,\mathrm{cycle}}\) | Round-trip through Enc∘Dec → soft **Y-manifold** pressure |
+| \(D_Y\) audio | \(y\) vs \(y_{\mathrm{fake}}\) | Transfer should **sound** like Y |
+| \(D_Y\) latent | \(\mathrm{Enc}_Y(y)\) vs \(z_{xy}\) | Warp codes should **match Enc_Y cloud** |
+
+Symmetric Path B starts from unpaired \(y\). The prior is on the **translated** object (not raw \(x\) looking like \(y\)): \(\mathrm{Dec}_Y(W_{xy}(\mathrm{Enc}_X(x))) \sim y\) and \(W_{xy}(\mathrm{Enc}_X(x)) \sim \mathrm{Enc}_Y(y)\), while cycles keep content recoverable.
+
 ---
 
 ## B. Loss components
@@ -123,46 +156,50 @@ SLURM: `CYCLE_DOMAIN=waveform|latent`, `LATENT_CYCLE_MODE=…`, `LAMBDA_LATENT_G
 Total warp/G step (terms that are off for a given mode are zero):
 
 ```
-L = λ_cycle · L_wave
-  + λ_latent_cycle · L_z
-  + polish_factor · λ_audio_polish · L_wave_polish
-  + gan_factor · (λ_gan · L_gan + λ_fm · L_fm)
-  + gan_factor · (λ_latent_gan · L_z_gan + λ_latent_fm · L_z_fm)
+L = λ_audio_cycle · audio_cycle_factor · L_audio_cycle
+  + λ_latent_cycle · L_latent_cycle
+  + gan_factor · (λ_audio_gan · L_audio_gan + λ_audio_fm · L_audio_fm)
+  + gan_factor · (λ_latent_gan · L_latent_gan + λ_latent_fm · L_latent_fm)
   + λ_identity · L_id
   + spread_factor · λ_spread · L_spread
 ```
+
+`audio_cycle_factor` is 1 for `audio`/`joint` from step 0. Track A (`latent` + `audio_cycle_start_step`) ramps it from 0→1 (same STFT+RMS term).
+
+`L_audio_gan` / `L_latent_gan` are the adversarial fool-the-D terms for the audio and latent heads of \(D_X\)/\(D_Y\) (same hinge/LS; different input domain).
 
 Each raw term is divided by an empirical scale (startup calibration) before λ. Defaults from [`brave_cyclegan.gin`](../../configs/brave_cyclegan.gin):
 
 | Term | Gin | Default λ | When it is on | What it measures |
 |------|-----|-----------|---------------|------------------|
-| Waveform cycle `L_wave` | `lambda_cycle` | 10 | `cycle_domain="waveform"` | `x ≈ G_yx(G_xy(x))` and `y ≈ G_xy(G_yx(y))` via STFT (`cycle_stft_weight=0.9`) + RMS (`cycle_rms_weight=0.1`) |
-| Latent cycle `L_z` | `lambda_latent_cycle` | 10 | `cycle_domain="latent"` | L1 on `z` — AE-aware or direct (section C) |
-| Audio polish `L_wave_polish` | `lambda_audio_polish` | 10 | latent domain, after `audio_polish_start_step` | Same STFT+RMS cycle as `L_wave`; latent D / `L_z` stay on (Track A phase 2) |
-| GAN `L_gan` | `lambda_gan` | 1 | after warmup, `gan_factor>0` | Hinge: fool primary `D_Y` / `D_X`. **Audio D:** real `y` vs `Dec_Y(…)`. **Latent D:** real `Enc_Y(y)` vs `W_xy(Enc_X(x))` |
-| Latent GAN (hybrid) `L_z_gan` | `lambda_latent_gan` | **0** (off) | waveform domain + `λ>0`, with `gan_factor` | Extra latent D on `z` while audio D stays primary (Track B) |
-| Feature matching `L_fm` | `lambda_feature_matching` | 0.5 | with GAN | Match D intermediate features (real vs fake) |
-| Latent FM (hybrid) | `lambda_latent_feature_matching` | 0.5 | with hybrid latent GAN | FM on latent D features |
-| Identity `L_id` | `lambda_identity` | **0** (off) | only if you set λ>0 | See below. Not used at inference. |
-| Latent spread `L_spread` | `lambda_latent_spread` | 0.25 | latent warps, after GAN ramp | Per-channel variance only — **not** manifold membership |
+| Audio cycle `L_audio_cycle` | `lambda_audio_cycle` (alias `lambda_cycle`) | 10 | `audio`\|`joint`, or Track A after `audio_cycle_start_step` | `x ≈ G_yx(G_xy(x))` via STFT + RMS |
+| Latent cycle `L_latent_cycle` | `lambda_latent_cycle` | 10 | `latent`\|`joint` | L1 on `z` — roundtrip or direct (section C) |
+| Audio D head `L_audio_gan` | `lambda_audio_gan` (alias `lambda_gan`) | 1 | after warmup, head on | fool audio MSD: real `y` vs `Dec_Y(z_xy)` |
+| Latent D head `L_latent_gan` | `lambda_latent_gan` | **0** (off; **1** on `joint` by default) | `λ>0` / joint | fool latent D: real `Enc_Y(y)` vs `W_xy(Enc_X(x))` |
+| Audio FM `L_audio_fm` | `lambda_audio_fm` (alias `lambda_feature_matching`) | 0.5 | with audio D | Match audio-D intermediate features |
+| Latent FM `L_latent_fm` | `lambda_latent_fm` (alias `lambda_latent_feature_matching`) | 0.5 | with latent D | Match latent-D intermediate features |
+| Identity `L_id` | `lambda_identity` | **0** separate / **0.5** joint gin | only if λ>0 | See below |
+| Spread `L_spread` | `lambda_spread` (alias `lambda_latent_spread`) | **0.0** (gin) | latent warps, after GAN ramp | Per-channel variance only — **not** manifold membership |
 
-D step (separate optimizer, every `update_discriminator_every=2` batches once GAN is active): hinge on real vs fake only.
+D step (separate optimizer, every `update_discriminator_every=2` batches once GAN is active): hinge on real vs fake for each enabled head.
 
-**Identity (optional, default off).** Classic CycleGAN idea: don’t let \(G\) rewrite samples already in the target domain. Under Approach 2 that means a path you **do not** use at inference: encode \(y\) with `Enc_X` (wrong encoder), then ask \(W_{xy}(\mathrm{Enc}_X(y)) \approx \mathrm{Enc}_Y(y)\) (latent mode) or `Dec_Y(W_xy(Enc_X(y))) ≈ y` (waveform mode). Main cycle + D never need this.
+**Identity (optional).** Classic CycleGAN: don’t rewrite samples already in the target domain.
+- **Separate (Approach 2):** path uses the *wrong* encoder (`Enc_X(y)` → `W_xy` ≈ `Enc_Y(y)`). Not used at inference; **default λ=0** — safe to ignore/remove for separate runs.
+- **Joint (Approach 3):** same Enc in shared \(Z\), so `W_xy(Enc(y)) ≈ Enc(y)` is a real within-space prior (joint gin sets **0.5**). Drop it only if dual-headed \(D\) + cycles already keep warps near id on in-domain \(y\).
 
 ---
 
-## C. Latent cycle: AE-aware vs direct
+## C. Latent cycle: roundtrip vs direct
 
-Only when `cycle_domain="latent"`. Switch: `CycleGANTrainer.latent_cycle_mode` / SLURM `LATENT_CYCLE_MODE`.
+When `cycle_domain` is `"latent"` or `"joint"`. Switch: `CycleGANTrainer.latent_cycle_mode` / SLURM `LATENT_CYCLE_MODE`. Alias: `"ae_aware"` → `"roundtrip"`.
 
-### AE-aware (`"ae_aware"`, default)
+### Roundtrip (`"roundtrip"`, default)
 
 \[
 z_x \approx W_{yx}\big(\mathrm{Enc}_Y(\mathrm{Dec}_Y(W_{xy}(z_x)))\big)
 \]
 
-\(P_Y = \mathrm{Enc}_Y \circ \mathrm{Dec}_Y\) sits in the middle. \(P_Y\) is ~identity only on **valid Y codes**. Off-manifold it is a lossy projection, so the round-trip only closes if \(W_{xy}(z_x)\) lands on the Y decoder manifold **and** still carries tap content. Uses the frozen Y AE as a pretrained “is this a real Y latent?” critic. Decode every train step. Warmup 50k.
+\(P_Y = \mathrm{Enc}_Y \circ \mathrm{Dec}_Y\) sits in the middle. \(P_Y\) is ~identity only on **valid Y codes**. Off-manifold it is a lossy projection, so the round-trip only closes if \(W_{xy}(z_x)\) lands on the Y decoder manifold **and** still carries tap content. Decode every train step. Warmup 50k. Under `"joint"`, this runs **alongside** `L_audio_cycle`.
 
 ### Direct (`"direct"`)
 
@@ -170,9 +207,9 @@ z_x \approx W_{yx}\big(\mathrm{Enc}_Y(\mathrm{Dec}_Y(W_{xy}(z_x)))\big)
 z_x \approx W_{yx}(W_{xy}(z_x))
 \]
 
-Warps must be inverses. No Dec/Enc in the cycle — **no decode in `training_step`** (val still decodes for audio). Warmup forced to **0**. Relies on the **latent D** to put \(W_{xy}(z_x)\) on the `Enc_Y(y)` cloud. Faster; weaker if latent D only matches prior-like \(\mathcal{N}(0,I)\) blobs.
+Warps must be inverses. No Dec/Enc in the cycle — **no decode in `training_step`** (val still decodes for audio). Warmup forced to **0**. Relies on the **latent D head** to put \(W_{xy}(z_x)\) on the `Enc_Y(y)` cloud. Faster; weaker if latent D only matches prior-like \(\mathcal{N}(0,I)\) blobs.
 
-| | AE-aware | Direct |
+| | Roundtrip | Direct |
 |--|----------|--------|
 | Constraint | invertible *through Y’s codec* | warps invertible |
 | Train decode | yes | no |
@@ -211,7 +248,7 @@ From BRAVE repo root:
 ```bash
 export PYTHONPATH="${PWD}/RAVE:${PYTHONPATH}"
 
-# A — waveform cycle + audio D (Approach 2 separate)
+# A — audio cycle + audio D (Approach 2 separate)
 python RAVE/scripts/train_cyclegan.py \
   --config configs/brave_cyclegan_separate.gin \
   --backbone_x_config configs/brave.gin \
@@ -221,20 +258,25 @@ python RAVE/scripts/train_cyclegan.py \
   --canonicalizer_type latent \
   --name tap_water_wf_cycle
 
-# A2 — waveform + hybrid latent D (Track B)
+# A2 — audio cycle + dual-headed D (Track B)
 python RAVE/scripts/train_cyclegan.py ... --canonicalizer_type latent \
   --override 'CycleGANTrainer.lambda_latent_gan=1.0' \
   --name tap_water_wf_hybrid
 
-# B — latent D + AE-aware z cycle
+# A3 — joint cycles + both D heads (Track C)
+python RAVE/scripts/train_cyclegan.py ... --canonicalizer_type latent \
+  --override 'CycleGANTrainer.cycle_domain="joint"' \
+  --name tap_water_cyc_joint
+
+# B — latent D + roundtrip z cycle
 python RAVE/scripts/train_cyclegan.py ... --canonicalizer_type latent \
   --override 'CycleGANTrainer.cycle_domain="latent"' \
-  --name tap_water_lat_ae
+  --name tap_water_lat_rt
 
-# B2 — latent AE-aware + phase-2 audio polish (Track A)
+# B2 — latent roundtrip + delayed L_audio_cycle (Track A)
 python RAVE/scripts/train_cyclegan.py ... --canonicalizer_type latent \
-  --override 'CycleGANTrainer.cycle_domain="latent" CycleGANTrainer.audio_polish_start_step=100000' \
-  --name tap_water_lat_polish
+  --override 'CycleGANTrainer.cycle_domain="latent" CycleGANTrainer.audio_cycle_start_step=100000' \
+  --name tap_water_lat_audio_delay
 
 # C — latent D + direct compose-L1
 python RAVE/scripts/train_cyclegan.py ... --canonicalizer_type latent \
@@ -242,14 +284,60 @@ python RAVE/scripts/train_cyclegan.py ... --canonicalizer_type latent \
   --name tap_water_lat_direct
 ```
 
-SLURM (`scripts/train_cyclegan.sbatch`, 1 GPU): set `CKPT_X`, `DB_PATH_X`, `CKPT_Y`, `DB_PATH_Y`, `RUN_NAME`; optional `CYCLE_DOMAIN`, `LATENT_CYCLE_MODE`, `LAMBDA_LATENT_GAN`, `AUDIO_POLISH_START`, `OVERRIDE`. `CANONICALIZER_TYPE` defaults to `latent`.
+### SLURM / shared GPUs
+
+`scripts/train_cyclegan.sbatch` defaults to own nodes (`hai-res-l40s` / `hai-res-main`). For **overflow on CSAIL shared / preemptible** GPUs, prefer [`scripts/submit_foundation_cyclegan.sh`](../../scripts/submit_foundation_cyclegan.sh) (Approach 2) — defaults:
+
+- `--account=csail`
+- `--partition=csail-shared-l40s,csail-shared-a100,csail-shared-h100,csail-shared-h200`
+- `--qos=shared-if-available --requeue`
+- `FRESH=0` so preemption resumes `last.ckpt`
+
+```bash
+# Track C separate (Approach 2), babbling_brook
+PLAYLISTS=babbling_brook LAMBDA_LATENT_GAN=1.0 CYCLE_DOMAIN=joint \
+  bash scripts/submit_foundation_cyclegan.sh
+# → RUN_NAME=tap_fx_sc_babbling_brook_joint_hyblat_mlp2
+
+# Own nodes instead:
+ACCOUNT=hai-res PARTITION=hai-res-l40s QOS=hai-res-main \
+  PLAYLISTS=babbling_brook CYCLE_DOMAIN=joint LAMBDA_LATENT_GAN=1.0 \
+  bash scripts/submit_foundation_cyclegan.sh
+```
+
+Approach 3 (joint embedding) + Track C — inline env + shared partitions:
+
+```bash
+cd /data/hai-res/p1long/BRAVE && \
+BRAVE_ROOT=/data/hai-res/p1long/BRAVE \
+CKPT_X=/data/hai-res/p1long/BRAVE-data/joint_tap_babbling_brook/runs/joint_tap_babbling_brook_uncond_42be05bb98/epoch_1500000.ckpt \
+CKPT_Y=/data/hai-res/p1long/BRAVE-data/joint_tap_babbling_brook/runs/joint_tap_babbling_brook_uncond_42be05bb98/epoch_1500000.ckpt \
+DB_PATH_X=/data/hai-res/p1long/BRAVE-data/tap_samples/preprocessed_shotgun_contact \
+DB_PATH_Y=/data/hai-res/p1long/BRAVE-data/yt_playlists/babbling_brook/preprocessed \
+BACKBONE_X_CONFIG=configs/brave.gin BACKBONE_Y_CONFIG=configs/brave.gin \
+CYCLEGAN_CONFIG=configs/brave_cyclegan_joint.gin \
+CANONICALIZER_TYPE=latent CYCLE_DOMAIN=joint LAMBDA_LATENT_GAN=1.0 \
+RUN_NAME=joint_tap_babbling_brook_cyc_joint_hyblat \
+OUT_PATH=/data/hai-res/p1long/BRAVE-data/joint_tap_babbling_brook/runs \
+sbatch --chdir=/data/hai-res/p1long/BRAVE \
+  --account=csail \
+  --partition=csail-shared-l40s,csail-shared-a100,csail-shared-h100,csail-shared-h200 \
+  --qos=shared-if-available \
+  --gres=gpu:1 --cpus-per-task=8 --mem=48G --time=1-00:00:00 --requeue \
+  --job-name=cyc-brook-joint \
+  --output=/data/hai-res/p1long/BRAVE/logs/train-cyclegan-%j.log \
+  --error=/data/hai-res/p1long/BRAVE/logs/train-cyclegan-%j.log \
+  scripts/train_cyclegan.sbatch
+```
+
+(`vision-shared-*` was renamed/merged into `csail-shared-*`. Check `sinfo -s | grep csail-shared`.)
 
 ## Training schedule
 
 1. **Cycle warmup** (`cycle_warmup_duration`, default 50k; **0** for direct): cycle only, no D
-2. **GAN ramp** (`gan_ramp_duration`, default 5k): `gan_factor` 0→1 (spread + hybrid latent D ramp with GAN)
-3. **Full**: cycle + hinge GAN + FM (+ spread / hybrid latent D)
-4. **Track A only — audio polish** (after `audio_polish_start_step`): ramp STFT+RMS cycle weight while latent cycle + latent D stay active
+2. **GAN ramp** (`gan_ramp_duration`, default 5k): `gan_factor` 0→1 (spread + D heads ramp with GAN)
+3. **Full**: cycle + hinge GAN + FM (+ spread / dual D heads)
+4. **Track A only — delayed `L_audio_cycle`** (after `audio_cycle_start_step`): ramp the same STFT+RMS weight while latent cycle + latent D stay active
 
 ## Outputs
 
@@ -363,16 +451,16 @@ Export zeros causal `cached_conv` pad/cache buffers after the warmup pass before
 | Key | Meaning |
 |-----|---------|
 | `cycle/gan_factor` | 0 during warmup, ramps to 1 |
-| `cycle/audio_polish_factor` | 0 until `audio_polish_start_step`, then ramps to 1 (Track A) |
-| `cycle/cycle_x_norm`, `cycle/cycle_y_norm` | Normalized waveform cycle (waveform domain or polish) |
-| `cycle/latent_cycle_norm` | Normalized z cycle (AE-aware or direct) |
-| `cycle/adv_norm`, `cycle/fm_norm` | Normalized primary GAN / FM |
-| `cycle/latent_adv_norm`, `cycle/latent_fm_norm` | Hybrid latent D / FM (Track B) |
-| `cycle/spread_norm` | Normalized spread |
-| `val/cycle_x`, `val/cycle_y` | Val waveform cycle |
-| `val/latent_cycle_x`, `val/latent_cycle_y` | Val z cycle |
-| `val/disc_x_fake`, `val/disc_y_fake` | Fake logits (audio or primary latent D) |
-| `val/disc_latent_x_fake`, `val/disc_latent_y_fake` | Hybrid latent D fake logits (Track B) |
+| `cycle/audio_cycle_factor` | 1 for audio/joint; Track A: 0 until `audio_cycle_start_step`, then ramps to 1 |
+| `cycle/cycle_x_norm`, `cycle/cycle_y_norm`, `cycle/audio_cycle_norm` | Normalized audio cycle (audio/joint, or Track A after delay) |
+| `cycle/latent_cycle_norm` | Normalized `L_latent_cycle` (roundtrip or direct) |
+| `cycle/adv_norm`, `cycle/fm_norm` | Normalized audio D head / FM |
+| `cycle/latent_adv_norm`, `cycle/latent_fm_norm` | Latent D head / FM (Track B/C) |
+| `cycle/spread_norm` | Normalized spread (usually off; gin `λ=0`) |
+| `val/cycle_x`, `val/cycle_y` | Val audio cycle |
+| `val/latent_cycle_x`, `val/latent_cycle_y` | Val latent cycle |
+| `val/disc_x_fake`, `val/disc_y_fake` | Audio D head fake logits |
+| `val/disc_latent_x_fake`, `val/disc_latent_y_fake` | Latent D head fake logits |
 | `val/audio_x`, `val/audio_y` | `input \| transfer \| cycle` |
 | `val/audio_x_to_y`, `val/audio_y_to_x` | Transfer only (full-clip) |
 | `val/audio_x_to_y_nn512` | X→Y transfer in 512-sample blocks (Max/nn~-like); only this direction |
@@ -385,8 +473,9 @@ Export zeros causal `cached_conv` pad/cache buffers after the warmup pass before
 OVERRIDE='LatentCanonicalizer.n_layers=2'
 OVERRIDE='CycleGANTrainer.cycle_warmup_duration=0'
 OVERRIDE='CycleGANTrainer.lambda_latent_gan=1.0'
-OVERRIDE='CycleGANTrainer.cycle_domain="latent" CycleGANTrainer.audio_polish_start_step=100000'
+OVERRIDE='CycleGANTrainer.cycle_domain="joint"'
+OVERRIDE='CycleGANTrainer.cycle_domain="latent" CycleGANTrainer.audio_cycle_start_step=100000'
 OVERRIDE='CycleGANTrainer.unfreeze_decoders=True CycleGANTrainer.backbone_lr=1e-5 CycleGANTrainer.lambda_identity=1.0'
 ```
 
-Legacy `use_waveform_cycle` / `use_latent_cycle` still apply if `cycle_domain` is unset (audio D always).
+Legacy `use_waveform_cycle` / `use_latent_cycle` still apply if `cycle_domain` is unset (audio D head by default). Prefer `cycle_domain=audio|latent|joint` and dual-headed `λ_*_gan`. Aliases: `"waveform"`→`"audio"`, `"ae_aware"`→`"roundtrip"`.
