@@ -464,7 +464,6 @@ def main(argv):
         name=RUN_NAME,
         save_dir=RUN_DIR,
         offline=FLAGS.wandb_offline,
-        settings=rave.core.wandb_system_settings(),
         config={
             'db_path': db_path_x,
             'db_path_x': db_path_x,
@@ -475,6 +474,14 @@ def main(argv):
             'max_steps': FLAGS.max_steps,
         },
     )
+    # GPU system metrics + DeviceStatsMonitor were added for 1-GPU util probes.
+    # On multi-GPU they desync Lightning setup (rank0 advances past profiler
+    # broadcast while rank1 stalls → 30min NCCL timeout). Match the earlier
+    # working multi-GPU Trainer config (joint/fader jobs).
+    if n_devices <= 1:
+        wandb_kwargs['settings'] = rave.core.wandb_system_settings()
+        callbacks.append(pl.callbacks.DeviceStatsMonitor(cpu_stats=False))
+
     if FLAGS.wandb_entity:
         wandb_kwargs['entity'] = FLAGS.wandb_entity
 
@@ -485,8 +492,6 @@ def main(argv):
         wandb_kwargs['id'] = wandb_run_id
         wandb_kwargs['resume'] = 'must'
         print(f'W&B: resuming run id={wandb_run_id}')
-
-    callbacks.append(pl.callbacks.DeviceStatsMonitor(cpu_stats=False))
 
     trainer = pl.Trainer(
         logger=pl.loggers.WandbLogger(**wandb_kwargs),
